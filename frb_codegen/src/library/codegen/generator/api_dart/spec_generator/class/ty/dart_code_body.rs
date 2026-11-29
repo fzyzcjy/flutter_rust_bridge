@@ -217,4 +217,19 @@ mod tests {
             None
         );
     }
+
+    #[test]
+    fn annotation_parentheses_are_matched_by_depth() {
+        assert_eq!(
+            reserved_member("@JsonKey(readValue: f(x))\nvoid dispose() {}"),
+            Some("dispose")
+        );
+        assert_eq!(reserved_member("@Anno(f(x)\nvoid dispose() {}"), None);
+    }
+
+    #[test]
+    fn unterminated_and_escaped_headers_are_still_scanned() {
+        assert_eq!(reserved_member("void dispose()"), Some("dispose"));
+        assert_eq!(reserved_member("final text = 'dispose\\'s';"), None);
+    }
 }

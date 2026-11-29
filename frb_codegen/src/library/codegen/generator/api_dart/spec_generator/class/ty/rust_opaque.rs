@@ -371,7 +371,10 @@ mod tests {
             assert_eq!(
                 mixes_in_dart_code(&ty, context),
                 expected,
-                "{dart3} {flag} {opt_in} {dart_code:?}"
+                // Only evaluated when the assertion fails.
+                // frb-coverage:ignore-start
+                "{dart3} {flag} {opt_in} {dart_code:?}",
+                // frb-coverage:ignore-end
             );
         }
     }
