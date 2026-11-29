@@ -25,6 +25,9 @@ pub(crate) struct GeneratorWireDartDefaultExternalLibraryLoaderInternalConfig {
     pub io_directory: String,
     pub web_prefix: String,
     pub wasm_bindgen_name: String,
+    /// Asset id for `DynamicLibrary.codeAsset`, only when the Dart SDK constraint allows it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_asset_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

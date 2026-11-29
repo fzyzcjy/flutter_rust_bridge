@@ -97,6 +97,7 @@ pub(crate) mod test_utils {
                     io_directory: String::new(),
                     web_prefix: String::new(),
                     wasm_bindgen_name: String::new(),
+                    code_asset_id: None,
                 },
             c_symbol_prefix: String::new(),
         }
