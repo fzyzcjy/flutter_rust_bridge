@@ -7,6 +7,7 @@ use crate::web_transfer::transfer_closure::TransferClosure;
 use js_sys::Array;
 use std::cell::RefCell;
 use std::iter::FromIterator;
+use std::panic::AssertUnwindSafe;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -187,10 +188,12 @@ impl WorkerPool {
     /// used for all spawned workers to ensure that when the work is finished
     /// the worker is reclaimed back into this pool.
     fn reclaim_on_message(&self, worker: &Worker) {
-        let state = Rc::downgrade(&self.state);
+        // Asserted unwind safe, as wasm-bindgen requires of a closure under `panic = "unwind"`: the closure only pushes
+        // the worker back and clears its own slot, leaving no state half-updated.
+        let state = AssertUnwindSafe(Rc::downgrade(&self.state));
         let worker2 = worker.clone();
         let reclaim_slot = Rc::new(RefCell::new(None));
-        let slot2 = reclaim_slot.clone();
+        let slot2 = AssertUnwindSafe(reclaim_slot.clone());
         let reclaim = Closure::<dyn FnMut(_)>::new(move |_: MessageEvent| {
             if let Some(state) = state.upgrade() {
                 state.push(worker2.clone());
