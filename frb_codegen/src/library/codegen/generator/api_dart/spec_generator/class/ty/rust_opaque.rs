@@ -1,3 +1,5 @@
+use super::dart_code_body;
+use crate::codegen::generator::api_dart::internal_config::GeneratorApiDartInternalConfig;
 use crate::codegen::generator::api_dart::spec_generator::class::method::{
     generate_api_methods, GenerateApiMethodConfig, GenerateApiMethodMode, GeneratedApiMethods,
 };
@@ -137,10 +139,11 @@ struct Info {
 
 /// Whether objects returned from Rust mix in the public class.
 ///
-/// The public class, its `*Impl`, and proxy variants all use this. Mixing in requires Dart 3,
-/// `dart_code_mixin` or `#[frb(dart_code_mixin)]`, and instance members in `dart_code`.
-/// `#[frb(ui_state)]` never opts in. The parser stores `dart_code` on both the auto-opaque
-/// wrapper and the inner opaque type; a borrowed proxy is resolved through the inner type.
+/// The public class, its `*Impl`, and proxy variants all use this. Mixing in requires
+/// Dart 3, a `dart_code` definition, and an explicit opt-in: the `dart_code_mixin`
+/// config or `#[frb(dart_code_mixin)]` on the type. `#[frb(ui_state)]` never opts in.
+/// The parser stores `dart_code` on both the auto-opaque wrapper and the inner opaque
+/// type, so a borrowed proxy is resolved through the inner type.
 pub(crate) fn mixes_in_dart_code(ty: &MirType, context: ApiDartGeneratorContext) -> bool {
     if !context.config.dart3 {
         return false;
@@ -150,44 +153,41 @@ pub(crate) fn mixes_in_dart_code(ty: &MirType, context: ApiDartGeneratorContext)
         ty => ty.clone(),
     };
     let ident = ty.safe_ident();
-    if context.mir_pack.dart_code_mixin_blocked.contains(&ident) {
-        return false;
-    }
-    let enabled =
-        context.config.dart_code_mixin || context.mir_pack.dart_code_mixin_opt_in.contains(&ident);
-    if !enabled {
-        return false;
-    }
-    super::dart_code_body::has_instance_member(
-        &generate_class_extra_body(ty, &context.mir_pack.dart_code_of_type).body,
-    )
+    let pack = context.mir_pack;
+    pack.dart_code_of_type.contains_key(&ident)
+        && !pack.dart_code_mixin_blocked.contains(&ident)
+        && (context.config.dart_code_mixin || pack.dart_code_mixin_opt_in.contains(&ident))
 }
 
+/// Rejects `dart_code` members that would shadow the Rust object's own members.
+///
+/// Only opaque types qualify for mixing in, so only their entries are checked.
 pub(crate) fn ensure_no_reserved_opaque_members(
     pack: &MirPack,
-    config: &crate::codegen::generator::api_dart::internal_config::GeneratorApiDartInternalConfig,
+    config: &GeneratorApiDartInternalConfig,
 ) -> anyhow::Result<()> {
     if !config.dart3 {
         return Ok(());
     }
     for (key, code) in &pack.dart_code_of_type {
-        if pack.dart_code_mixin_blocked.contains(key) {
+        let mixes_in = is_opaque_key(key)
+            && !pack.dart_code_mixin_blocked.contains(key)
+            && (config.dart_code_mixin || pack.dart_code_mixin_opt_in.contains(key));
+        if !mixes_in {
             continue;
         }
-        let opaque_key = key.starts_with("RustOpaque_") || key.starts_with("Auto_");
-        let enabled =
-            opaque_key && (config.dart_code_mixin || pack.dart_code_mixin_opt_in.contains(key));
-        if !enabled || !super::dart_code_body::has_instance_member(&code.body) {
-            continue;
-        }
-        if let Some(name) = super::dart_code_body::reserved_instance_member(&code.body) {
+        if let Some(name) = dart_code_body::reserved_member(&code.body) {
             anyhow::bail!(
-                "`dart_code` on `{key}` declares `{name}`, which would override the member that owns the Rust object once the class is mixed in. Remove that declaration. Reserved names: {}.",
-                super::dart_code_body::reserved_opaque_member_list()
+                "`dart_code` on `{key}` declares `{name}`, which would shadow the member that owns the Rust object once `dart_code_mixin` applies. Rename or remove it. Reserved names: {}.",
+                dart_code_body::reserved_member_names()
             );
         }
     }
     Ok(())
+}
+
+fn is_opaque_key(key: &str) -> bool {
+    key.starts_with("RustOpaque_") || key.starts_with("Auto_")
 }
 
 fn generate_implements(
@@ -256,7 +256,6 @@ fn get_candidate_safe_idents_for_matching(ty: &MirType) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::generator::api_dart::internal_config::GeneratorApiDartInternalConfig;
     use crate::codegen::ir::mir::func::OwnershipMode;
     use crate::codegen::ir::mir::llfetime_aware_type::MirLifetimeAwareType;
     use crate::codegen::ir::mir::pack::MirPack;
@@ -351,51 +350,30 @@ mod tests {
         }
     }
 
-    /// Mixes in only for opted-in Dart 3 types whose `dart_code` has an instance member.
+    /// Mixes in only for Dart 3 types with `dart_code` that explicitly opt in.
     #[test]
-    fn mixes_in_dart_code_only_with_instance_members() {
+    fn mixes_in_dart_code_only_when_opted_in() {
         let ty = MirType::RustOpaque(rust_opaque());
-        for (dart3, mixin, dart_code, expected) in [
-            (true, true, None, false),
-            (true, true, Some("import 'dart:math';\n"), false),
-            (true, true, Some("// only a comment\n"), false),
-            (
-                true,
-                true,
-                Some("static int get dartCodeGetter => 123;"),
-                false,
-            ),
-            (
-                true,
-                true,
-                Some("factory Foo() {\n  return Foo.empty();\n}"),
-                false,
-            ),
-            (true, true, Some("int extra() => 1;"), true),
-            (true, false, Some("int extra() => 1;"), false),
-            (false, true, Some("int extra() => 1;"), false),
+        for (dart3, flag, opt_in, dart_code, expected) in [
+            (true, true, false, Some("int extra() => 1;"), true),
+            (true, false, true, Some("int extra() => 1;"), true),
+            (true, true, false, Some("import 'dart:math';\n"), true),
+            (true, true, false, None, false),
+            (true, false, false, Some("int extra() => 1;"), false),
+            (false, true, false, Some("int extra() => 1;"), false),
         ] {
-            let config = config(dart3, mixin);
-            let pack = pack(dart_code, false, &[], false);
+            let config = config(dart3, flag);
+            let pack = pack(dart_code, opt_in, &[], false);
             let context = ApiDartGeneratorContext {
                 mir_pack: &pack,
                 config: &config,
             };
-            assert_eq!(mixes_in_dart_code(&ty, context), expected);
+            assert_eq!(
+                mixes_in_dart_code(&ty, context),
+                expected,
+                "{dart3} {flag} {opt_in} {dart_code:?}"
+            );
         }
-    }
-
-    /// An item attribute opts in while the package flag stays off.
-    #[test]
-    fn item_opt_in_mixes_without_the_package_flag() {
-        let ty = MirType::RustOpaque(rust_opaque());
-        let config = config(true, false);
-        let pack = pack(Some("int extra() => 1;"), true, &[], false);
-        let context = ApiDartGeneratorContext {
-            mir_pack: &pack,
-            config: &config,
-        };
-        assert!(mixes_in_dart_code(&ty, context));
     }
 
     /// `#[frb(ui_state)]` does not mix in, even when the package flag is on.
@@ -449,22 +427,28 @@ mod tests {
         assert!(error.contains("dispose"));
         assert!(error.contains("isDisposed"));
 
+        let field = pack(Some("final bool isDisposed = false;"), true, &[], false);
+        assert!(ensure_no_reserved_opaque_members(&field, &config).is_err());
+
         assert!(ensure_no_reserved_opaque_members(&reserved, &without_dart3).is_ok());
         let blocked = pack(Some("void dispose() {}"), true, &[], true);
         assert!(ensure_no_reserved_opaque_members(&blocked, &config).is_ok());
+        let not_opted_in = pack(Some("void dispose() {}"), false, &[], false);
+        assert!(ensure_no_reserved_opaque_members(&not_opted_in, &config).is_ok());
 
-        let allowed = pack(
-            Some("// void dispose()\nint extra() => 1;"),
-            true,
-            &[],
-            false,
-        );
-        assert!(ensure_no_reserved_opaque_members(&allowed, &config).is_ok());
+        for allowed in [
+            "// void dispose()\nint extra() => 1;",
+            "static void dispose() {}",
+            "final text = 'void dispose() {}';",
+        ] {
+            let pack = pack(Some(allowed), true, &[], false);
+            assert!(ensure_no_reserved_opaque_members(&pack, &config).is_ok());
+        }
     }
 
     /// Keeps the public class, its `Impl` and proxy variants consistent about mixing in.
     #[test]
-    fn generates_mixin_supertypes_only_with_dart_code_members() {
+    fn generates_consistent_mixin_supertypes() {
         let proxy = MirType::Delegate(MirTypeDelegate::ProxyVariant(MirTypeDelegateProxyVariant {
             inner: Box::new(borrowed_auto_opaque()),
             upstream: Box::new(MirType::Primitive(MirTypePrimitive::I32)),
@@ -492,7 +476,6 @@ mod tests {
 
         for (dart3, mixin, dart_code) in [
             (true, true, None),
-            (true, true, Some("static int get onlyStatic => 1;")),
             (true, false, Some("int extra() => 1;")),
             (false, true, Some("int extra() => 1;")),
         ] {

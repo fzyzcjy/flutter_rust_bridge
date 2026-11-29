@@ -5,6 +5,7 @@ For example, seldomly used feature may appear near the top.
 
 * `#[frb(dart2rust(..))]`: Custom encoders/decoders.
 * `#[frb(dart_code = ..)]`: Inject extra Dart code.
+* `#[frb(dart_code_mixin)]`: Mix `dart_code` instance members into opaque objects returned from Rust.
 * `#[frb(default = ..)]`: Set default parameters.
 * `#[frb(external)]`: Mark external methods.
 * `#[frb(getter)]`: Mark function as Dart getter.

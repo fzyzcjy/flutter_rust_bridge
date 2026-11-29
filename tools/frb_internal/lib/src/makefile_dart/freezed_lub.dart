@@ -76,7 +76,8 @@ void normalizeUnstableFreezedLeastUpperBounds({required String repoRootPath}) {
   if (!root.existsSync()) return;
   final index = _DeclarationIndex();
   _visitDartFiles(root, (file) => index.addSource(file.readAsStringSync()));
-  _visitFreezedFiles(root, (file) {
+  _visitDartFiles(root, (file) {
+    if (!file.path.endsWith('.freezed.dart')) return;
     final original = file.readAsStringSync();
     final normalized = _normalize(original, index);
     if (normalized != original) file.writeAsStringSync(normalized);
@@ -140,17 +141,6 @@ void _visitDartFiles(Directory directory, void Function(File file) visit) {
       continue;
     }
     if (entity is File && entity.path.endsWith('.dart')) visit(entity);
-  }
-}
-
-void _visitFreezedFiles(Directory directory, void Function(File file) visit) {
-  for (final entity in directory.listSync(followLinks: false)) {
-    if (entity is Directory) {
-      if (_skippedDirectories.contains(path.basename(entity.path))) continue;
-      _visitFreezedFiles(entity, visit);
-      continue;
-    }
-    if (entity is File && entity.path.endsWith('.freezed.dart')) visit(entity);
   }
 }
 

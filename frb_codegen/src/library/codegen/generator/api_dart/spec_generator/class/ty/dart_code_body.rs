@@ -1,10 +1,10 @@
-//! Classifies the members of a `dart_code` class body.
+//! Detects `dart_code` declarations that would shadow the Rust object's own members.
 //!
-//! The text is already the inside of the generated class, so declarations are
-//! read at brace depth zero. Comments, strings, and the bodies of factories or
-//! methods are ignored.
+//! When `dart_code` is mixed into the generated class, a member named like one of
+//! `RustOpaque`'s own members would silently replace it. Only declarations at brace
+//! depth zero are inspected; comments, strings, and member bodies are ignored.
 
-const RESERVED_OPAQUE_MEMBERS: &[&str] = &[
+const RESERVED_MEMBERS: &[&str] = &[
     "dispose",
     "isDisposed",
     "move",
@@ -12,212 +12,73 @@ const RESERVED_OPAQUE_MEMBERS: &[&str] = &[
     "frbInternalSseEncode",
 ];
 
-pub(crate) fn has_instance_member(body: &str) -> bool {
-    declarations(body).iter().any(|decl| decl.instance)
-}
-
-pub(crate) fn reserved_instance_member(body: &str) -> Option<&'static str> {
-    declarations(body).iter().find_map(|decl| {
-        if !decl.instance {
-            return None;
-        }
-        RESERVED_OPAQUE_MEMBERS
-            .iter()
-            .copied()
-            .find(|name| *name == decl.name)
+/// Returns the first reserved name declared at the top level of `body`, if any.
+pub(crate) fn reserved_member(body: &str) -> Option<&'static str> {
+    headers(body).iter().find_map(|header| {
+        declared_names(header).iter().find_map(|name| {
+            RESERVED_MEMBERS
+                .iter()
+                .copied()
+                .find(|reserved| reserved == name)
+        })
     })
 }
 
-pub(crate) fn reserved_opaque_member_list() -> &'static str {
+pub(crate) fn reserved_member_names() -> &'static str {
     "dispose, isDisposed, move, frbInternalCstEncode, frbInternalSseEncode"
 }
 
-struct Decl {
-    name: String,
-    instance: bool,
-}
-
-fn declarations(body: &str) -> Vec<Decl> {
-    headers(body)
-        .into_iter()
-        .filter_map(|header| classify(&header))
-        .collect()
-}
-
-fn classify(header: &str) -> Option<Decl> {
+/// The names a declaration header can declare: for each comma-separated declarator,
+/// the last identifier before its parameter list or initializer.
+///
+/// Directives and `static` members cannot shadow the mixed-in instance members.
+fn declared_names(header: &str) -> Vec<String> {
     let text = strip_annotations(header);
-    let text = text.trim();
-    if text.is_empty() || is_directive(text) {
-        return None;
+    let first_word = text.split_whitespace().next().unwrap_or_default();
+    if ["static", "import", "export", "part", "library"].contains(&first_word) {
+        return vec![];
     }
-    let (is_static, is_factory, rest) = peel_modifiers(text);
-    let name = member_name(rest)?;
-    let instance = !is_static && !is_factory && !is_constructor(rest);
-    Some(Decl { name, instance })
+    let head = text.split(['(', '=']).next().unwrap_or_default();
+    head.split(',').filter_map(last_ident).collect()
 }
 
-fn is_directive(text: &str) -> bool {
-    let text = text.trim();
-    strip_word(text, "import").is_some()
-        || strip_word(text, "export").is_some()
-        || strip_word(text, "part").is_some()
-        || strip_word(text, "library").is_some()
-}
-
-fn peel_modifiers(text: &str) -> (bool, bool, &str) {
-    let mut rest = text.trim();
-    let mut is_static = false;
-    let mut is_factory = false;
-    loop {
-        if let Some(next) = strip_word(rest, "static") {
-            is_static = true;
-            rest = next;
-            continue;
-        }
-        if let Some(next) = strip_word(rest, "factory") {
-            is_factory = true;
-            rest = next;
-            continue;
-        }
-        if let Some(next) = strip_word(rest, "const")
-            .or_else(|| strip_word(rest, "external"))
-            .or_else(|| strip_word(rest, "final"))
-            .or_else(|| strip_word(rest, "late"))
-            .or_else(|| strip_word(rest, "covariant"))
-        {
-            rest = next;
-            continue;
-        }
-        break;
-    }
-    (is_static, is_factory, rest)
-}
-
-fn strip_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
-    let rest = text.strip_prefix(word)?;
-    if rest
-        .chars()
-        .next()
-        .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-    {
-        return None;
-    }
-    Some(rest.trim_start())
-}
-
-fn is_constructor(text: &str) -> bool {
-    let head = text.split('(').next().unwrap_or(text).trim();
-    let ident = head.split('.').next().unwrap_or(head);
-    !ident.is_empty()
-        && ident.starts_with(|ch: char| ch.is_ascii_uppercase())
-        && ident
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        && !head.contains(' ')
-}
-
-fn member_name(text: &str) -> Option<String> {
-    let text = text.trim();
-    if let Some(rest) = find_word(text, "set") {
-        return first_ident(rest);
-    }
-    if let Some(rest) = find_word(text, "get") {
-        return first_ident(rest);
-    }
-    if find_word(text, "operator").is_some() {
-        return Some("operator".to_owned());
-    }
-    if let Some(index) = text.find('(') {
-        return ident_before(&text[..index]);
-    }
-    last_ident(text)
-}
-
-fn find_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
-    let bytes = text.as_bytes();
-    let word_bytes = word.as_bytes();
-    let mut start = 0;
-    while start + word_bytes.len() <= bytes.len() {
-        if bytes[start..].starts_with(word_bytes) {
-            let before_ok = start == 0 || bytes[start - 1].is_ascii_whitespace();
-            let after = start + word_bytes.len();
-            let after_ok = after == bytes.len()
-                || !(bytes[after].is_ascii_alphanumeric() || bytes[after] == b'_');
-            if before_ok && after_ok {
-                return Some(text[after..].trim_start());
-            }
-        }
-        start += 1;
-    }
-    None
-}
-
-fn first_ident(text: &str) -> Option<String> {
-    let ident: String = text
-        .trim_start()
-        .chars()
-        .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-        .collect();
-    (!ident.is_empty()).then_some(ident)
-}
-
-fn ident_before(text: &str) -> Option<String> {
-    let trimmed = text.trim_end();
-    let ident: String = trimmed
-        .chars()
-        .rev()
-        .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect();
-    (!ident.is_empty()).then_some(ident)
-}
-
-fn last_ident(text: &str) -> Option<String> {
-    text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
-        .rfind(|part| !part.is_empty())
-        .map(str::to_owned)
-}
-
-fn strip_annotations(text: &str) -> String {
+fn strip_annotations(text: &str) -> &str {
     let mut rest = text.trim_start();
-    while rest.starts_with('@') {
-        if let Some(open) = rest.find('(') {
-            let name = &rest[1..open];
-            if !name.contains(char::is_whitespace) {
-                if let Some(end) = matching_paren(rest, open) {
-                    rest = rest[end + 1..].trim_start();
-                    continue;
-                }
-            }
-        }
-        if let Some(end) = rest.find(char::is_whitespace) {
-            rest = rest[end..].trim_start();
-        } else {
-            return String::new();
+    while let Some(after_at) = rest.strip_prefix('@') {
+        let name_len = after_at
+            .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '.'))
+            .unwrap_or(after_at.len());
+        rest = after_at[name_len..].trim_start();
+        if let Some(after_paren) = rest.strip_prefix('(') {
+            rest = after_matching_paren(after_paren)
+                .unwrap_or_default()
+                .trim_start();
         }
     }
-    rest.to_owned()
+    rest
 }
 
-fn matching_paren(text: &str, open: usize) -> Option<usize> {
-    let mut depth = 0i32;
-    for (index, ch) in text[open..].char_indices() {
+fn after_matching_paren(text: &str) -> Option<&str> {
+    let mut depth = 0usize;
+    for (index, ch) in text.char_indices() {
         match ch {
             '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(open + index);
-                }
-            }
+            ')' if depth == 0 => return Some(&text[index + 1..]),
+            ')' => depth -= 1,
             _ => {}
         }
     }
     None
 }
 
+fn last_ident(text: &str) -> Option<String> {
+    text.rsplit(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+        .find(|token| !token.is_empty())
+        .map(str::to_owned)
+}
+
+/// Splits the body into declaration headers, which are the text of each member up to
+/// its body (`{`) or terminator (`;`) at brace depth zero.
 fn headers(body: &str) -> Vec<String> {
     let chars: Vec<char> = body.chars().collect();
     let mut headers = Vec::new();
@@ -305,58 +166,54 @@ mod tests {
     use super::*;
 
     #[test]
-    fn instance_method_counts_and_static_factory_and_comments_do_not() {
-        assert!(has_instance_member("int extra() => 1;"));
-        assert!(has_instance_member(
-            "@override\n  bool operator ==(Object other) => true;"
-        ));
-        assert!(has_instance_member("int get hashCode => 7;"));
-        assert!(!has_instance_member(""));
-        assert!(!has_instance_member("// only a comment\n/* and a block */"));
-        assert!(!has_instance_member(
-            "static int get dartCodeGetter => 123;"
-        ));
-        assert!(!has_instance_member(
-            "factory BaseRustState({required void Function() onMutate}) {\n  return BaseRustState.empty();\n}"
-        ));
-        assert!(!has_instance_member("const Foo._();"));
-        assert!(!has_instance_member("import 'dart:math';"));
+    fn reserved_names_are_detected_in_each_declaration_form() {
+        assert_eq!(reserved_member("void dispose() {}"), Some("dispose"));
+        assert_eq!(
+            reserved_member("bool get isDisposed => true;"),
+            Some("isDisposed")
+        );
+        assert_eq!(reserved_member("set move(bool? value) {}"), Some("move"));
+        assert_eq!(
+            reserved_member("int frbInternalCstEncode({bool? move}) => 0;"),
+            Some("frbInternalCstEncode")
+        );
+        assert_eq!(reserved_member("final bool move = false;"), Some("move"));
     }
 
     #[test]
-    fn reserved_names_are_instance_declarations_only() {
+    fn comments_strings_static_members_and_directives_are_ignored() {
+        assert_eq!(reserved_member(""), None);
         assert_eq!(
-            reserved_instance_member("void dispose() { print('x'); }"),
-            Some("dispose")
+            reserved_member("// void dispose() {}\n/* set move(x) {} */"),
+            None
         );
+        assert_eq!(reserved_member("int extra() => 1;"), None);
+        assert_eq!(reserved_member("static void dispose() {}"), None);
+        assert_eq!(reserved_member("final text = 'void dispose() {}';"), None);
+        assert_eq!(reserved_member("int triple() => '''dispose''';"), None);
+        assert_eq!(reserved_member("import 'show dispose.dart';"), None);
+    }
+
+    #[test]
+    fn annotations_and_generic_types_reveal_the_declared_name() {
         assert_eq!(
-            reserved_instance_member("bool get isDisposed => true;"),
+            reserved_member("@override\n  bool get isDisposed => true;"),
             Some("isDisposed")
         );
         assert_eq!(
-            reserved_instance_member("set move(bool? value) {}"),
+            reserved_member("@Deprecated('x')\nvoid dispose() {}"),
+            Some("dispose")
+        );
+        assert_eq!(
+            reserved_member("Map<String, int> get move => {};"),
             Some("move")
         );
-        assert_eq!(
-            reserved_instance_member("int frbInternalCstEncode({bool? move}) => 0;"),
-            Some("frbInternalCstEncode")
-        );
-        assert_eq!(
-            reserved_instance_member("// void dispose() {}\nfinal text = 'dispose';"),
-            None
-        );
-        assert_eq!(reserved_instance_member("static void dispose() {}"), None);
-        assert_eq!(reserved_instance_member("int extra() => 1;"), None);
     }
 
-    /// Covers annotation arguments, strings, and identifiers that only share a prefix with a modifier.
     #[test]
-    fn annotations_strings_and_prefixed_words_are_classified() {
-        assert!(has_instance_member(
-            "@Bare;\n@Anno(x) int annotated() => 1;\n@Anno(int unclosed() => 1;\nint triple() => '''a''';\nint escaped() => 'a\\'b';\nstaticExtra() => 1"
-        ));
+    fn nested_bodies_are_not_mistaken_for_declarations() {
         assert_eq!(
-            reserved_instance_member("int escaped() => 'dis\\'pose';"),
+            reserved_member("factory Base() {\n  set move(x) {}\n  return Base.empty();\n}"),
             None
         );
     }
