@@ -320,7 +320,18 @@ fn generate_import_dart_api_layer(
 
 #[cfg(test)]
 mod tests {
-    use super::generate_execute_dart_initializers;
+    use super::{generate_code_asset_loader, generate_execute_dart_initializers};
+
+    /// Emits the code asset loader only when a code asset id is configured.
+    #[test]
+    fn test_generate_code_asset_loader() {
+        assert_eq!(generate_code_asset_loader(None), Default::default());
+
+        let (init_fallback, io, web) = generate_code_asset_loader(Some("package:a/b.dart"));
+        assert_eq!(init_fallback, " ?? tryLoadCodeAssetExternalLibrary()");
+        assert!(io.contains("ffi.DynamicLibrary.codeAsset('package:a/b.dart')"));
+        assert!(web.contains("tryLoadCodeAssetExternalLibrary() => null"));
+    }
 
     /// Appends one newline after each Dart initializer while preserving multiline code.
     #[test]
