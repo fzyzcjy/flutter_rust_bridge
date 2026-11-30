@@ -948,6 +948,9 @@ jobs:
       - run: ./frb_internal test-dart-sanitizer --package ${{ matrix.package }} --sanitizer ${{ matrix.sanitizer }}
         env:
           ASAN_SYMBOLIZER_PATH: /usr/bin/llvm-symbolizer-21
+          LSAN_SYMBOLIZER_PATH: /usr/bin/llvm-symbolizer-21
+          MSAN_SYMBOLIZER_PATH: /usr/bin/llvm-symbolizer-21
+          TSAN_SYMBOLIZER_PATH: /usr/bin/llvm-symbolizer-21
           GITHUB_TOKEN: ${{ github.token }}
 
   # ref https://betterprogramming.pub/test-flutter-apps-on-android-with-github-actions-abdba2137b4
