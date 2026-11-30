@@ -4,7 +4,7 @@ description: "A new Dart FFI package project."
 version: 0.0.1
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.11.0
 
 dependencies:
   flutter_rust_bridge:
@@ -13,6 +13,8 @@ dependencies:
     path: ../../frb_hooks
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
   integration_test:
     sdk: flutter
