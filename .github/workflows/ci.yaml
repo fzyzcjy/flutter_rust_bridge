@@ -1094,6 +1094,20 @@ jobs:
         with:
           toolchain: ${{ env.FRB_MAIN_RUST_VERSION }}
       - run: cargo install cargo-llvm-cov --version 0.6.24 --locked
+      # wasm-pack otherwise compiles this host tool with the older WASM nightly
+      # and resolves unlocked dependencies that can require a newer compiler.
+      - name: Install matching wasm-bindgen CLI
+        env:
+          FRB_WEB_PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          package_dir="${FRB_WEB_PACKAGE//--//}"
+          wasm_bindgen_version="$(
+            cargo "+$FRB_MAIN_RUST_VERSION" metadata --locked --format-version 1 --manifest-path "$package_dir/rust/Cargo.toml" |
+              jq -er '[.packages[] | select(.name == "wasm-bindgen") | .version] | unique | if length == 1 then .[0] else error("Expected one wasm-bindgen version") end'
+          )"
+          cargo "+$FRB_MAIN_RUST_VERSION" install wasm-bindgen-cli --version "$wasm_bindgen_version" --locked --force
+          wasm-bindgen --version
       - run: |-
           rustup toolchain install ${{ env.FRB_RUSTFMT_NIGHTLY_VERSION }}
           rustup component add rust-src --toolchain ${{ env.FRB_RUSTFMT_NIGHTLY_VERSION }}
