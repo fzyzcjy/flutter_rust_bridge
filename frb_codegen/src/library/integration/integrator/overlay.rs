@@ -1,4 +1,4 @@
-use super::IntegrateConfig;
+use super::{IntegrateConfig, NativeAssetsHooks};
 use crate::integration::utils::{overlay_dir, replace_file_content};
 use crate::misc::{IntegrationBackend, Template};
 use anyhow::Result;
@@ -114,12 +114,31 @@ pub(super) fn compute_replacements<'a>(
     dart_package_name: &'a str,
     rust_crate_name: &'a str,
     include_ohos: bool,
+    native_assets_hooks: Option<NativeAssetsHooks>,
 ) -> HashMap<&'static str, &'a str> {
     let mut replacements = HashMap::new();
     replacements.insert("REPLACE_ME_DART_PACKAGE_NAME", dart_package_name);
     replacements.insert("REPLACE_ME_RUST_CRATE_NAME", rust_crate_name);
     replacements.insert("REPLACE_ME_RUST_CRATE_DIR", config.rust_crate_dir.as_str());
     replacements.insert("REPLACE_ME_FRB_VERSION", env!("CARGO_PKG_VERSION"));
+    replacements.insert(
+        "REPLACE_ME_FRB_HOOKS_PACKAGE",
+        native_assets_hooks
+            .unwrap_or(NativeAssetsHooks::Standard)
+            .package_name(),
+    );
+    replacements.insert(
+        "REPLACE_ME_OHOS_RUST_TARGETS",
+        if native_assets_hooks == Some(NativeAssetsHooks::Ohos) {
+            concat!(
+                "  \"aarch64-unknown-linux-ohos\",\n",
+                "  \"armv7-unknown-linux-ohos\",\n",
+                "  \"x86_64-unknown-linux-ohos\",\n",
+            )
+        } else {
+            ""
+        },
+    );
 
     let rust_frb_dependency = if config.enable_local_dependency {
         r#"{ path = "../../../frb_rust" }"#
@@ -154,6 +173,14 @@ fn modify_file(
     let src = replace_file_content(reference_content, replacements);
 
     if let Some(existing_content) = existing_content {
+        if target_path.ends_with("hook/build.dart")
+            && replacements.get("REPLACE_ME_FRB_HOOKS_PACKAGE").copied()
+                == Some(NativeAssetsHooks::Ohos.package_name())
+            && is_standard_generated_hook(&existing_content, &src)
+        {
+            return Some((target_path, src));
+        }
+
         if let (Some(file_name), Some(files)) = (
             target_path.file_name().and_then(|e| e.to_str()),
             comment_out_files,
@@ -192,6 +219,23 @@ fn modify_file(
     }
 
     Some((target_path, src))
+}
+
+fn is_standard_generated_hook(existing: &[u8], ohos_hook: &[u8]) -> bool {
+    let (Ok(existing), Ok(ohos_hook)) = (
+        std::str::from_utf8(existing),
+        std::str::from_utf8(ohos_hook),
+    ) else {
+        return false;
+    };
+    let ohos_name = NativeAssetsHooks::Ohos.package_name();
+    let standard_name = NativeAssetsHooks::Standard.package_name();
+    let standard_hook = ohos_hook.replacen(
+        &format!("package:{ohos_name}/{ohos_name}.dart"),
+        &format!("package:{standard_name}/{standard_name}.dart"),
+        1,
+    );
+    existing.lines().eq(standard_hook.lines())
 }
 
 fn comment_out_existing_file_and_write_template(
@@ -324,6 +368,7 @@ impl TemplateDirs {
 
 #[cfg(test)]
 mod tests {
+    use super::NativeAssetsHooks;
     use super::{
         backend_shared_template_dir, backend_template_dir, compute_existing_file_warning,
         compute_replacements, execute_overlay_templates, filter_file, modify_file,
@@ -365,7 +410,8 @@ mod tests {
     fn compute_replacements_selects_dependency_and_ohos_variants() {
         let mut release_config = config(Template::Plugin, IntegrationBackend::Cargokit);
         release_config.rust_crate_dir = "native/rust".to_owned();
-        let release = compute_replacements(&release_config, "dart_package", "rust_crate", false);
+        let release =
+            compute_replacements(&release_config, "dart_package", "rust_crate", false, None);
         assert_eq!(release["REPLACE_ME_RUST_CRATE_DIR"], "native/rust");
         assert_eq!(
             release["REPLACE_ME_RUST_FRB_DEPENDENCY"],
@@ -375,7 +421,7 @@ mod tests {
 
         let mut local_config = config(Template::Plugin, IntegrationBackend::Cargokit);
         local_config.enable_local_dependency = true;
-        let local = compute_replacements(&local_config, "dart_package", "rust_crate", true);
+        let local = compute_replacements(&local_config, "dart_package", "rust_crate", true, None);
         assert_eq!(
             local["REPLACE_ME_RUST_FRB_DEPENDENCY"],
             r#"{ path = "../../../frb_rust" }"#
@@ -383,6 +429,100 @@ mod tests {
         assert_eq!(
             local["REPLACE_ME_OHOS_PLUGIN_PLATFORM_TEXT"],
             "\n      ohos:\n        ffiPlugin: true"
+        );
+    }
+
+    #[test]
+    fn native_assets_overlay_keeps_the_cargo_dependency_and_matches_the_hooks_package() {
+        for hooks in [NativeAssetsHooks::Standard, NativeAssetsHooks::Ohos] {
+            let config = config(Template::App, IntegrationBackend::NativeAssets);
+            let directory = tempfile::tempdir().unwrap();
+            let include_ohos = hooks == NativeAssetsHooks::Ohos;
+            let replacements =
+                compute_replacements(&config, "demo", "rust_lib_demo", include_ohos, Some(hooks));
+            execute_overlay_templates(
+                &replacements,
+                directory.path(),
+                &config,
+                include_ohos,
+                "demo",
+            )
+            .unwrap();
+
+            let persisted_hook =
+                std::fs::read_to_string(directory.path().join("hook/build.dart")).unwrap();
+            let package = hooks.package_name();
+            assert!(
+                persisted_hook.starts_with(&format!("import 'package:{package}/{package}.dart';"))
+            );
+
+            let cargo = std::fs::read_to_string(directory.path().join("rust/Cargo.toml")).unwrap();
+            assert!(cargo.contains(concat!(
+                "flutter_rust_bridge = \"=",
+                env!("CARGO_PKG_VERSION"),
+                "\""
+            )));
+
+            let toolchain =
+                std::fs::read_to_string(directory.path().join("rust/rust-toolchain.toml")).unwrap();
+            let toolchain: toml::Value = toml::from_str(&toolchain).unwrap();
+            let targets = toolchain["toolchain"]["targets"].as_array().unwrap();
+            for target in [
+                "aarch64-unknown-linux-ohos",
+                "armv7-unknown-linux-ohos",
+                "x86_64-unknown-linux-ohos",
+            ] {
+                assert_eq!(
+                    targets.iter().any(|value| value.as_str() == Some(target)),
+                    include_ohos
+                );
+            }
+            assert!(targets
+                .iter()
+                .any(|value| value.as_str() == Some("x86_64-unknown-linux-gnu")));
+        }
+    }
+
+    #[test]
+    fn ohos_overlay_updates_only_the_stock_native_assets_hook() {
+        let config = config(Template::App, IntegrationBackend::NativeAssets);
+        let directory = tempfile::tempdir().unwrap();
+        let standard = compute_replacements(
+            &config,
+            "demo",
+            "rust_lib_demo",
+            false,
+            Some(NativeAssetsHooks::Standard),
+        );
+        let ohos = compute_replacements(
+            &config,
+            "demo",
+            "rust_lib_demo",
+            true,
+            Some(NativeAssetsHooks::Ohos),
+        );
+        let build_hook = directory.path().join("hook/build.dart");
+        execute_overlay_templates(&standard, directory.path(), &config, false, "demo").unwrap();
+        let original = std::fs::read_to_string(&build_hook).unwrap();
+        let custom = format!("{original}\nvoid custom() {{}}\n");
+        std::fs::write(&build_hook, &custom).unwrap();
+        execute_overlay_templates(&ohos, directory.path(), &config, true, "demo").unwrap();
+        assert_eq!(std::fs::read_to_string(&build_hook).unwrap(), custom);
+
+        std::fs::write(
+            &build_hook,
+            original.lines().collect::<Vec<_>>().join("\r\n") + "\r\n",
+        )
+        .unwrap();
+        execute_overlay_templates(&ohos, directory.path(), &config, true, "demo").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&build_hook)
+                .unwrap()
+                .replace("\r\n", "\n"),
+            original.replace("\r\n", "\n").replace(
+                "flutter_rust_bridge_hooks",
+                "flutter_rust_bridge_hooks_ohos"
+            ),
         );
     }
 
@@ -513,7 +653,8 @@ mod tests {
         ] {
             let temp_dir = tempfile::tempdir().unwrap();
             let config = config(template, integration_backend);
-            let replacements = compute_replacements(&config, "demo", "demo_rust", false);
+            let hooks = NativeAssetsHooks::select(config.integration_backend, false, || false);
+            let replacements = compute_replacements(&config, "demo", "demo_rust", false, hooks);
 
             execute_overlay_templates(&replacements, temp_dir.path(), &config, false, "demo")
                 .unwrap();

@@ -205,7 +205,7 @@ Chinese characters or whitespace.
 :::caution
 This recipe is contributed by the community. It is not maintained, reviewed, or
 covered by flutter_rust_bridge CI. It replaces the standard Native Assets hooks
-package with a personal fork of the standard hooks package maintained by
+package with the OHOS hooks package in the personal FRB fork maintained by
 [@star4277](https://github.com/star4277), and build hooks execute third-party
 code during `flutter build` and `flutter run`. Review the pinned sources before
 using them, and prefer CargoKit for production builds until the OHOS toolchain
@@ -223,19 +223,18 @@ The fork was validated with the following versions:
 | Component | Verified value |
 | --- | --- |
 | flutter_rust_bridge | `2.14.0-beta.2` |
-| Hooks package | Fork of `flutter_rust_bridge_hooks` at `2.14.0-beta.2` |
+| Hooks package | `flutter_rust_bridge_hooks_ohos` at `2.14.0-beta.2` |
 | OHOS Flutter | `3.47.7+ohos-0.0.1-pre`, revision `650641656f`, Dart `3.13.5` |
 | Rust | `1.93.1` |
 
-Other combinations can work, but are not verified. The fork is a snapshot of
-the hooks package; later flutter_rust_bridge releases may change the hook API.
-Check the
-[fork README](https://github.com/star4277/native_toolchain_rust_ohos/blob/main/frb_hooks_ohos/README.md)
-for newer snapshots and setup notes.
+Other combinations can work, but are not verified. The OHOS hooks package
+lives in `frb_hooks_ohos` in the [FRB fork](https://github.com/star4277/flutter_rust_bridge).
+Later flutter_rust_bridge releases may change the hook API.
 
 ### 1. Generate the Native Assets project
 
-Run the normal Native Assets setup on the OHOS Flutter SDK. For an application:
+Run Native Assets setup with the fork's code generator and the OHOS Flutter
+SDK. For an application:
 
 ```shell
 flutter_rust_bridge_codegen create my_app \
@@ -246,67 +245,56 @@ flutter_rust_bridge_codegen create my_app \
 
 For an existing project, run the matching `integrate` command with the same
 flags. For a plugin, omit `--platforms` in both commands: the `package_ffi`
-template does not accept platform filtering. The generated `hook/build.dart`
-already imports `flutter_rust_bridge_hooks`; the remaining steps only change
-where that package and its build dependencies come from. If the project already
-had a `hook/build.dart`, confirm that it calls
-`FlutterRustBridgeNativeAssetsBuilder` as described in
-[Native assets](../../manual/integrate/03-native-assets.md).
+template does not accept platform filtering.
 
-Re-running `create` or `integrate` with this version of flutter_rust_bridge
-restores the hosted hooks dependency. Re-apply steps 2 to 4 afterwards.
+When the selected platforms include OHOS and the Flutter SDK advertises OHOS
+support, the fork adds `flutter_rust_bridge_hooks_ohos` from its
+`feat/ohos-native-assets-hooks` Git branch and uses it in the generated
+`hook/build.dart`. With `--local` in the FRB example layout, it uses
+`../../frb_hooks_ohos` instead. When running `--local` outside that layout, set
+`FRB_LOCAL_REPO` to your FRB checkout path to resolve the Dart runtime, Rust
+runtime, and hook package from the same checkout. Standard Flutter, platform
+lists without OHOS, and CargoKit keep their existing dependency behavior.
 
-### 2. Replace the hooks dependency
+### 2. Migrate an existing hook if needed
+
+The generator switches an unchanged standard FRB build hook to the OHOS
+package. It leaves customized hooks intact; update their FRB import manually.
+Remove `flutter_rust_bridge_hooks` from `pubspec.yaml` if the project no longer
+uses it.
+If you use the upstream generator or want to pin a reviewed commit instead of
+tracking the fork branch, configure the dependency manually:
 
 In the package that contains `hook/build.dart` (the application, or the plugin
-package), replace the existing `flutter_rust_bridge_hooks` entry with a Git
-dependency pinned to a commit:
+package), replace the existing `flutter_rust_bridge_hooks` entry with
+`flutter_rust_bridge_hooks_ohos`, pinned to a Git commit:
 
 ```yaml
 dependencies:
-  flutter_rust_bridge_hooks:
+  flutter_rust_bridge_hooks_ohos:
     git:
-      url: https://github.com/star4277/native_toolchain_rust_ohos.git
+      url: https://github.com/star4277/flutter_rust_bridge.git
       path: frb_hooks_ohos
-      ref: 93d6e1b8cc939b50d1849124683f34b23a3bfd49
+      ref: <reviewed-frb-commit>
 ```
 
-Do not replace the commit with `main` or another branch. Build hooks are
-executed, so a mutable ref lets later commits change what your build runs.
+Replace `<reviewed-frb-commit>` with a commit containing `frb_hooks_ohos`.
+For a local checkout, use `path: ../flutter_rust_bridge/frb_hooks_ohos`
+instead of the `git` mapping and adjust the path as needed.
 
-### 3. Add the overrides at the consumer root
+Replace the import in `hook/build.dart` with:
 
-`hooks` and `code_assets` must come from the OHOS-compatible fork, and pub
-resolves one source per package. Add all three entries to the
-`dependency_overrides` section of the package graph root: the application root,
-or the Pub workspace root. Do not put them in a workspace member.
-
-```yaml
-dependency_overrides:
-  hooks:
-    git:
-      url: https://gitcode.com/CPF-Flutter/fluttertpc_dart_native.git
-      path: pkgs/hooks
-      ref: 124484c19678e7fbc21de3ef6726a5e6bd51832e
-  code_assets:
-    git:
-      url: https://gitcode.com/CPF-Flutter/fluttertpc_dart_native.git
-      path: pkgs/code_assets
-      ref: 124484c19678e7fbc21de3ef6726a5e6bd51832e
-  flutter_rust_bridge_hooks:
-    git:
-      url: https://github.com/star4277/native_toolchain_rust_ohos.git
-      path: frb_hooks_ohos
-      ref: 93d6e1b8cc939b50d1849124683f34b23a3bfd49
+```dart
+import 'package:flutter_rust_bridge_hooks_ohos/flutter_rust_bridge_hooks_ohos.dart';
 ```
 
-The `flutter_rust_bridge_hooks` override is required when a workspace member
-already depends on a hosted or local copy of that package. In a plain
-application it is harmless.
-
-A plugin's `example/` application resolves independently. Add the same three
-overrides to `example/pubspec.yaml`, or to the `example` workspace root when
-the example belongs to a workspace.
+The OHOS package uses [`native_toolchain_rust_ohos`](https://pub.dev/packages/native_toolchain_rust_ohos)
+from pub.dev, which pulls in the hosted `code_assets_ohos`. It uses the official
+hosted `hooks` package. Remove
+any GitCode `hooks` and `code_assets` dependencies and overrides left over
+from the old recipe. `code_assets_ohos 1.2.1` requires `hooks 2.0.2`, so other
+dependencies must allow that version as well. For a plugin with a separately
+resolved `example/` app, check its dependency graph too.
 
 Re-resolve dependencies:
 
@@ -314,18 +302,35 @@ Re-resolve dependencies:
 flutter pub get
 ```
 
-If the lockfile still resolves the hosted hooks package, force the source
-change:
+Check that the lockfile resolves `flutter_rust_bridge_hooks_ohos` from the new
+source and `native_toolchain_rust_ohos`, `code_assets_ohos`, and `hooks` from
+pub.dev.
 
-```shell
-flutter pub upgrade flutter_rust_bridge_hooks native_toolchain_rust
+### 3. Configure the Rust crate
+
+The hooks package builds the Rust crate but does not add a Cargo dependency.
+Keep `flutter_rust_bridge = "=2.14.0-beta.2"` under `[dependencies]` in the
+crate's `Cargo.toml` when using the matching published Dart and Rust runtimes.
+Make sure `[lib].crate-type` includes `cdylib` for OHOS.
+
+To test the local FRB fork as well as its hook, point the Dart
+`flutter_rust_bridge` dependency to `../flutter_rust_bridge/frb_dart` and the
+Rust dependency to the same checkout. For a crate at `my_app/rust`:
+
+```toml
+[dependencies]
+flutter_rust_bridge = { version = "=2.14.0-beta.2", path = "../../flutter_rust_bridge/frb_rust" }
 ```
 
-### 4. Add the OHOS Rust targets
+Use the matching code generator. Set `auto_upgrade_dependency: false` in
+`flutter_rust_bridge.yaml` when using local runtime dependencies to keep the
+generator from changing them. Run `flutter pub get` again if you changed the
+Dart runtime dependency.
 
-In the `rust-toolchain.toml` next to the Rust crate (the directory configured
-as `rust_crate_dir`), add these entries to the existing `targets` array and
-keep the existing `channel` and other settings:
+For newly generated OHOS Native Assets projects, the fork adds the OHOS
+targets automatically. If the Rust crate already has a `rust-toolchain.toml`,
+add the missing entries to its `targets` array and keep the existing `channel`
+and other settings:
 
 ```toml
 "aarch64-unknown-linux-ohos",
@@ -333,7 +338,7 @@ keep the existing `channel` and other settings:
 "armv7-unknown-linux-ohos",
 ```
 
-### 5. Build
+### 4. Build
 
 ```shell
 flutter build hap --debug
@@ -348,25 +353,23 @@ is available it must point to the native SDK directory, as described in
 
 Switch back to a standard Flutter SDK with these steps:
 
-- remove the three `dependency_overrides` entries and the Git
-  `flutter_rust_bridge_hooks` dependency from the package and its example;
+- remove the Git or local `flutter_rust_bridge_hooks_ohos` dependency from the
+  package and its example, and restore the standard import in the build hook;
 - restore the hosted `flutter_rust_bridge_hooks` dependency for your
   flutter_rust_bridge version;
+- if you switched the Dart and Rust runtimes to a local checkout for testing,
+  restore their matching published dependencies;
 - remove the three OHOS entries from the `rust-toolchain.toml` `targets` array;
 - run `flutter pub get` and rebuild.
 
 ### Troubleshooting
 
-- **Version solving mentions `flutter_rust_bridge_hooks` from git and from
-  hosted**: an override is in a workspace member instead of the workspace root.
-  Move it to the root and remove the member entry.
-- **Hook or `native_toolchain_rust` errors after upgrading
+- **Version solving requires a newer `hooks`**: use versions of your Native
+  Assets and binding-generator dependencies that allow `hooks 2.0.2`.
+- **Hook or `native_toolchain_rust_ohos` errors after upgrading
   flutter_rust_bridge**: the fork is a snapshot of `2.14.0-beta.2`. Use that
-  version, or check the fork README for a newer snapshot.
-- **`dart pub publish` warns about overridden dependencies**: the overrides are
-  for local builds. Keep `publish_to: none` for applications and review the
-  warning before publishing a plugin.
-- **Fetch failures**: both `github.com` and `gitcode.com` must be reachable.
+  version, or check the fork for a newer snapshot.
+- **Fetch failures**: `github.com` and `pub.dev` must be reachable.
 
 ## Running the signed HAP smoke test on a device
 
