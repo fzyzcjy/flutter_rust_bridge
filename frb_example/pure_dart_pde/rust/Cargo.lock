@@ -327,6 +327,10 @@ name = "frb_example_pure_dart_example_external_lib"
 version = "0.1.0"
 
 [[package]]
+name = "frb_example_pure_dart_example_third_party_lib"
+version = "0.1.0"
+
+[[package]]
 name = "frb_example_pure_dart_pde"
 version = "0.1.0"
 dependencies = [
@@ -337,6 +341,7 @@ dependencies = [
  "flutter_rust_bridge",
  "frb_example_native_symbol_prefix",
  "frb_example_pure_dart_example_external_lib",
+ "frb_example_pure_dart_example_third_party_lib",
  "futures",
  "lazy_static",
  "log",
