@@ -32,6 +32,27 @@ struct LocalDependencies {
 }
 
 impl LocalDependencies {
+    fn for_integration(
+        enabled: bool,
+        dart_root: &Path,
+        rust_crate_dir: &str,
+        hooks: Option<NativeAssetsHooks>,
+        checkout: Option<&Path>,
+    ) -> Result<Option<Self>> {
+        if !enabled {
+            return Ok(None);
+        }
+        let paths = match checkout {
+            Some(checkout) => Self::resolve(dart_root, rust_crate_dir, hooks, checkout)?,
+            None => Self {
+                dart: "../../frb_dart".to_owned(),
+                rust: "../../../frb_rust".to_owned(),
+                hooks: hooks.map(|hooks| format!("../../{}", hooks.directory())),
+            },
+        };
+        Ok(Some(paths))
+    }
+
     fn resolve(
         dart_root: &Path,
         rust_crate_dir: &str,
@@ -88,34 +109,21 @@ pub fn integrate(config: IntegrateConfig) -> Result<()> {
         });
     let platforms = resolve_flutter_platforms(config.template, config.platforms.clone())?;
     let include_ohos = platform_list_contains_ohos(&platforms);
-    let native_assets_hooks =
-        NativeAssetsHooks::select(config.integration_backend, include_ohos, || {
-            config.platforms.is_none() || is_ohos_flutter().unwrap_or(false)
-        });
+    let native_assets_hooks = NativeAssetsHooks::select(
+        config.integration_backend,
+        include_ohos,
+        config.platforms.is_none(),
+        is_ohos_flutter,
+    );
 
-    let local_dependencies = if config.enable_local_dependency {
-        let checkout = env::var_os("FRB_LOCAL_REPO").map(PathBuf::from);
-        Some(
-            checkout
-                .as_deref()
-                .map(|checkout| {
-                    LocalDependencies::resolve(
-                        &dart_root,
-                        &config.rust_crate_dir,
-                        native_assets_hooks,
-                        checkout,
-                    )
-                })
-                .transpose()?
-                .unwrap_or_else(|| LocalDependencies {
-                    dart: "../../frb_dart".to_owned(),
-                    rust: "../../../frb_rust".to_owned(),
-                    hooks: native_assets_hooks.map(|hooks| format!("../../{}", hooks.directory())),
-                }),
-        )
-    } else {
-        None
-    };
+    let checkout = env::var_os("FRB_LOCAL_REPO").map(PathBuf::from);
+    let local_dependencies = LocalDependencies::for_integration(
+        config.enable_local_dependency,
+        &dart_root,
+        &config.rust_crate_dir,
+        native_assets_hooks,
+        checkout.as_deref(),
+    )?;
     let local_rust_dependency = local_dependencies.as_ref().map(|dependencies| {
         format!(
             "{{ path = {} }}",
@@ -217,6 +225,7 @@ mod tests {
     };
     use serial_test::serial;
     use std::fs;
+    use std::path::Path;
 
     #[test]
     fn resolves_a_sibling_frb_checkout_for_dart_and_rust() {
@@ -232,12 +241,14 @@ mod tests {
             fs::create_dir_all(manifest.parent().unwrap()).unwrap();
             fs::write(manifest, "").unwrap();
         }
-        let paths = LocalDependencies::resolve(
+        let paths = LocalDependencies::for_integration(
+            true,
             &app,
             "native/rust",
             Some(NativeAssetsHooks::Ohos),
-            &checkout,
+            Some(&checkout),
         )
+        .unwrap()
         .unwrap();
         assert_eq!(paths.dart, "../frb-checkout/frb_dart");
         assert_eq!(paths.rust, "../../../frb-checkout/frb_rust");
@@ -245,6 +256,42 @@ mod tests {
             paths.hooks.as_deref(),
             Some("../frb-checkout/frb_hooks_ohos")
         );
+    }
+
+    #[test]
+    fn uses_example_relative_paths_without_a_checkout_override() {
+        for (hooks, expected_hook) in [
+            (Some(NativeAssetsHooks::Standard), Some("../../frb_hooks")),
+            (Some(NativeAssetsHooks::Ohos), Some("../../frb_hooks_ohos")),
+            (None, None),
+        ] {
+            let paths =
+                LocalDependencies::for_integration(true, Path::new("app"), "rust", hooks, None)
+                    .unwrap()
+                    .unwrap();
+            assert_eq!(paths.dart, "../../frb_dart");
+            assert_eq!(paths.rust, "../../../frb_rust");
+            assert_eq!(paths.hooks.as_deref(), expected_hook);
+        }
+    }
+
+    #[test]
+    fn only_checks_the_local_checkout_when_local_dependencies_are_enabled() {
+        let directory = tempfile::tempdir().unwrap();
+        let checkout = directory.path().join("missing-checkout");
+        let app = directory.path().join("app");
+
+        assert!(
+            LocalDependencies::for_integration(false, &app, "rust", None, Some(&checkout))
+                .unwrap()
+                .is_none()
+        );
+        let error = LocalDependencies::for_integration(true, &app, "rust", None, Some(&checkout))
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.starts_with("Missing FRB package at"));
+        assert!(error.contains("frb_dart"));
     }
 
     #[test]

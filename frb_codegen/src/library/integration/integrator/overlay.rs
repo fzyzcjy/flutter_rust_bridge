@@ -504,6 +504,11 @@ mod tests {
         let build_hook = directory.path().join("hook/build.dart");
         execute_overlay_templates(&standard, directory.path(), &config, false, "demo").unwrap();
         let original = std::fs::read_to_string(&build_hook).unwrap();
+        let non_utf8_hook = [0xff];
+        std::fs::write(&build_hook, non_utf8_hook).unwrap();
+        execute_overlay_templates(&ohos, directory.path(), &config, true, "demo").unwrap();
+        assert_eq!(std::fs::read(&build_hook).unwrap(), non_utf8_hook);
+
         let custom = format!("{original}\nvoid custom() {{}}\n");
         std::fs::write(&build_hook, &custom).unwrap();
         execute_overlay_templates(&ohos, directory.path(), &config, true, "demo").unwrap();
@@ -653,7 +658,8 @@ mod tests {
         ] {
             let temp_dir = tempfile::tempdir().unwrap();
             let config = config(template, integration_backend);
-            let hooks = NativeAssetsHooks::select(config.integration_backend, false, || false);
+            let hooks =
+                NativeAssetsHooks::select(config.integration_backend, false, false, || Ok(false));
             let replacements = compute_replacements(&config, "demo", "demo_rust", false, hooks);
 
             execute_overlay_templates(&replacements, temp_dir.path(), &config, false, "demo")

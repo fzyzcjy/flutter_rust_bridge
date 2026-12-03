@@ -14,11 +14,16 @@ impl NativeAssetsHooks {
     pub(super) fn select(
         backend: IntegrationBackend,
         include_ohos: bool,
-        supports_ohos: impl FnOnce() -> bool,
+        platforms_inferred: bool,
+        supports_ohos: impl FnOnce() -> Result<bool>,
     ) -> Option<Self> {
         match backend {
             IntegrationBackend::Cargokit => None,
-            IntegrationBackend::NativeAssets if include_ohos && supports_ohos() => Some(Self::Ohos),
+            IntegrationBackend::NativeAssets
+                if include_ohos && (platforms_inferred || supports_ohos().unwrap_or(false)) =>
+            {
+                Some(Self::Ohos)
+            }
             IntegrationBackend::NativeAssets => Some(Self::Standard),
         }
     }
@@ -77,8 +82,7 @@ pub(super) fn pub_add_dependencies(
         }
     }
 
-    pub_add_dependency(
-        "flutter_rust_bridge",
+    pub_add_dependency_frb(
         local_dependencies.map(|paths| paths.dart.as_str()),
         None,
         fvm_install_mode,
@@ -116,24 +120,11 @@ pub(super) fn pub_add_dependencies(
 }
 
 pub(crate) fn pub_add_dependency_frb(
-    enable_local_dependency: bool,
-    pwd: Option<&Path>,
-    fvm_install_mode: FvmInstallMode,
-) -> Result<()> {
-    pub_add_dependency(
-        "flutter_rust_bridge",
-        enable_local_dependency.then_some("../../frb_dart"),
-        pwd,
-        fvm_install_mode,
-    )
-}
-
-fn pub_add_dependency(
-    package: &'static str,
     local_path: Option<&str>,
     pwd: Option<&Path>,
     fvm_install_mode: FvmInstallMode,
 ) -> Result<()> {
+    let package = "flutter_rust_bridge";
     if let Some(local_path) = local_path {
         let path_arg = format!("--path={local_path}");
         flutter_pub_add(&[package, path_arg.as_str()], pwd, fvm_install_mode)?;
@@ -164,20 +155,40 @@ mod tests {
     #[test]
     fn selects_ohos_hooks_only_for_ohos_native_assets_on_a_capable_sdk() {
         assert_eq!(
-            NativeAssetsHooks::select(IntegrationBackend::Cargokit, true, || unreachable!()),
+            NativeAssetsHooks::select(IntegrationBackend::Cargokit, true, false, || unreachable!()),
             None,
         );
         assert_eq!(
-            NativeAssetsHooks::select(IntegrationBackend::NativeAssets, false, || unreachable!()),
+            NativeAssetsHooks::select(
+                IntegrationBackend::NativeAssets,
+                false,
+                false,
+                || unreachable!()
+            ),
             Some(NativeAssetsHooks::Standard),
         );
         assert_eq!(
-            NativeAssetsHooks::select(IntegrationBackend::NativeAssets, true, || false),
+            NativeAssetsHooks::select(IntegrationBackend::NativeAssets, true, false, || Ok(false)),
             Some(NativeAssetsHooks::Standard),
         );
         assert_eq!(
-            NativeAssetsHooks::select(IntegrationBackend::NativeAssets, true, || true),
+            NativeAssetsHooks::select(IntegrationBackend::NativeAssets, true, false, || Ok(true)),
             Some(NativeAssetsHooks::Ohos),
+        );
+        assert_eq!(
+            NativeAssetsHooks::select(
+                IntegrationBackend::NativeAssets,
+                true,
+                true,
+                || unreachable!()
+            ),
+            Some(NativeAssetsHooks::Ohos),
+        );
+        assert_eq!(
+            NativeAssetsHooks::select(IntegrationBackend::NativeAssets, true, false, || {
+                anyhow::bail!("Flutter SDK unavailable")
+            }),
+            Some(NativeAssetsHooks::Standard),
         );
     }
 
