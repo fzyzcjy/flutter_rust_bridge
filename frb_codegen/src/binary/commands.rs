@@ -92,6 +92,10 @@ pub(crate) struct GenerateCommandArgsPrimary {
     #[arg(long)]
     pub rust_output: Option<String>,
 
+    /// Prefix the package-specific native FRB exports (for static linking).
+    #[arg(long)]
+    pub native_symbol_prefix: Option<String>,
+
     /// Generated dart entrypoint class name
     #[arg(long)]
     pub dart_entrypoint_class_name: Option<String>,
@@ -135,6 +139,10 @@ pub(crate) struct GenerateCommandArgsPrimary {
     /// Skip running build_runner even when codegen-required code is detected
     #[arg(long)]
     pub no_build_runner: bool,
+
+    /// Scope the automatic build_runner run to FRB outputs with `--build-filter`
+    #[arg(long)]
+    pub enable_build_runner_filter: bool,
 
     /// extra_headers is used to add dependencies header
     #[arg(long)]
