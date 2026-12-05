@@ -11,7 +11,7 @@ void main() {
     'frb_example/rust_ui_counter/ui',
     'frb_example/rust_ui_todo_list/ui',
   ]) {
-    test('$package uses Flutter 3.47 platform minimums', () {
+    test('$package uses Flutter 3.50 platform toolchains', () {
       final packageDirectory = path.join(exec.pwd!, package);
       final androidSettings = _read(
         packageDirectory,
@@ -26,13 +26,13 @@ void main() {
           packageDirectory,
           'android/gradle/wrapper/gradle-wrapper.properties',
         ),
-        contains('gradle-9.3.1-all.zip'),
+        contains('gradle-9.5.0-all.zip'),
       );
       expect(
         androidSettings,
-        contains('com.android.application" version "9.1.0'),
+        contains('com.android.application" version "9.3.1'),
       );
-      expect(kotlinConfiguration, contains('2.4.0'));
+      expect(kotlinConfiguration, contains('2.4.20'));
       expect(
         _read(packageDirectory, 'android/gradle.properties'),
         allOf(
