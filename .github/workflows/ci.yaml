@@ -840,6 +840,45 @@ jobs:
         working-directory: ${{ matrix.package }}
         run: flutter test integration_test --device-id linux
 
+  test_native_assets_dart_versions:
+    needs: plan_ci
+    if: ${{ fromJSON(needs.plan_ci.outputs.plan).test_native_assets_dart_versions.enable == true }}
+    name: 'Test :: Native Assets :: Dart Versions (Flutter ${{ matrix.flutter }})'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan_ci.outputs.plan).test_native_assets_dart_versions.matrix }}
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: flutter-actions/setup-flutter@v4.3
+        with:
+          cache: true
+          version: ${{ matrix.flutter }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.FRB_MAIN_RUST_VERSION }}
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+      - uses: pyvista/setup-headless-display-action@v4
+      - name: Test the path-based loader in a Flutter app
+        if: ${{ matrix.sdk == '' }}
+        working-directory: frb_example/flutter_package_native_assets/example
+        run: flutter test integration_test --device-id linux
+      # A Dart >= 3.14 constraint makes the generated code load via `DynamicLibrary.codeAsset`
+      - name: Regenerate with a Dart >= 3.14 constraint
+        if: ${{ matrix.sdk != '' }}
+        working-directory: frb_example/flutter_package_native_assets
+        run: |
+          sed -i 's/^  sdk: \^3.11.0$/  sdk: ${{ matrix.sdk }}/' pubspec.yaml
+          cargo run --manifest-path ../../frb_codegen/Cargo.toml -- generate
+          grep -q codeAsset lib/src/rust/frb_generated.io.dart
+      - name: Test code asset loading without a bundled app
+        if: ${{ matrix.sdk != '' }}
+        working-directory: frb_example/flutter_package_native_assets
+        run: flutter test
+
   test_dart_web:
     needs: plan_ci
     if: ${{ fromJSON(needs.plan_ci.outputs.plan).test_dart_web.enable == true }}

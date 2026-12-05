@@ -160,7 +160,6 @@ final kCiJobs = [
           'tools--frb_internal',
           ..._exampleDartPackages,
           'frb_example--dart_build_rs',
-          'frb_example--flutter_package_native_assets',
         ])
           if (!_isExcludedTestDartNative(image: image, package: package))
             {'image': image, 'package': package},
@@ -181,6 +180,15 @@ final kCiJobs = [
         'package': 'frb_example/flutter_via_create_native_assets',
         'flutter': '3.47.0',
       },
+    ]),
+  ),
+  // Native assets loading with the example's old Dart SDK constraint
+  // (path-based loader) and a raised one (`DynamicLibrary.codeAsset`), see #3379.
+  const CiJob(
+    'test_native_assets_dart_versions',
+    matrix: CiMatrix([
+      {'flutter': '3.47.0', 'sdk': ''},
+      {'flutter': '3.50.0', 'sdk': '^3.14.0'},
     ]),
   ),
   CiJob(

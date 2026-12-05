@@ -507,10 +507,6 @@
           "package": "frb_example--dart_build_rs"
         },
         {
-          "image": "windows-2025",
-          "package": "frb_example--flutter_package_native_assets"
-        },
-        {
           "image": "macos-15-intel",
           "package": "frb_dart"
         },
@@ -533,10 +529,6 @@
         {
           "image": "macos-15-intel",
           "package": "frb_example--dart_build_rs"
-        },
-        {
-          "image": "macos-15-intel",
-          "package": "frb_example--flutter_package_native_assets"
         },
         {
           "image": "ubuntu-24.04",
@@ -569,10 +561,6 @@
         {
           "image": "ubuntu-24.04",
           "package": "frb_example--dart_build_rs"
-        },
-        {
-          "image": "ubuntu-24.04",
-          "package": "frb_example--flutter_package_native_assets"
         }
       ]
     },
@@ -599,6 +587,19 @@
         {
           "package": "frb_example/flutter_via_create_native_assets",
           "flutter": "3.47.0"
+        }
+      ]
+    },
+    {
+      "id": "test_native_assets_dart_versions",
+      "matrix": [
+        {
+          "flutter": "3.47.0",
+          "sdk": ""
+        },
+        {
+          "flutter": "3.50.0",
+          "sdk": "^3.14.0"
         }
       ]
     },
