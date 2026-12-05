@@ -5,7 +5,7 @@ mod pubspec;
 use self::backend_cargokit::{
     exclude_cargokit_from_outer_analyzer, modify_permissions, setup_cargokit_dependencies,
 };
-use self::overlay::{compute_replacements, execute_overlay_templates};
+use self::overlay::{compute_replacements, execute_overlay_templates, material_import_for_project};
 pub(crate) use self::pubspec::pub_add_dependency_frb;
 use self::pubspec::{add_publish_to_none, pub_add_dependencies};
 use crate::library::commands::cargo::cargo_fetch;
@@ -55,8 +55,14 @@ pub fn integrate(config: IntegrateConfig) -> Result<()> {
     let include_ohos = platform_list_contains_ohos(&platforms);
 
     info!("Overlay template onto project");
-    let replacements =
+    let mut replacements =
         compute_replacements(&config, &dart_package_name, &rust_crate_name, include_ohos);
+    if config.enable_write_lib {
+        replacements.insert(
+            "import 'package:material_ui/material_ui.dart';",
+            material_import_for_project(&dart_root, config.template, include_ohos)?,
+        );
+    }
     execute_overlay_templates(
         &replacements,
         &dart_root,
