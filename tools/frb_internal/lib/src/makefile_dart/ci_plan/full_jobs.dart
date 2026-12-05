@@ -160,6 +160,7 @@ final kCiJobs = [
           'tools--frb_internal',
           ..._exampleDartPackages,
           'frb_example--dart_build_rs',
+          'frb_example--flutter_package_native_assets',
         ])
           if (!_isExcludedTestDartNative(image: image, package: package))
             {'image': image, 'package': package},
