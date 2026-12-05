@@ -264,10 +264,10 @@ packages:
     dependency: transitive
     description:
       name: native_toolchain_rust
-      sha256: "17d083e9d2375d9371b7e23f950746d3dfacc512431f4418a5aa953a73af69a8"
+      sha256: "4ebc247bc86c687e7f1a3eaff359cba9d9f9e6fcb9305da04c0c51dd2c751064"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.1"
+    version: "1.1.2"
   path:
     dependency: transitive
     description:
@@ -357,10 +357,10 @@ packages:
     dependency: transitive
     description:
       name: sync_http
-      sha256: "7f0cd72eca000d2e026bcd6f990b81d0ca06022ef4e32fb257b30d3d1014a961"
+      sha256: c98e5af8b82c620279a77463f3559eddd61017cc1c6502b57b62a07fff84b221
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.1"
+    version: "0.3.2"
   term_glyph:
     dependency: transitive
     description:

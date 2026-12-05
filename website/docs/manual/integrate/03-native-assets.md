@@ -23,12 +23,43 @@ Or integrate into an existing project with:
 flutter_rust_bridge_codegen integrate --integration-backend native-assets
 ```
 
-The generated `hook/build.dart` uses `flutter_rust_bridge_hooks`.
-That package currently wraps [`native_toolchain_rust`](https://pub.dev/packages/native_toolchain_rust), which compiles the Rust crate with Cargo and registers the result as a Dart/Flutter code asset.
+For standard Flutter and Dart projects, the generated `hook/build.dart` uses
+[`flutter_rust_bridge_hooks`](https://pub.dev/packages/flutter_rust_bridge_hooks).
+That package wraps [`native_toolchain_rust`](https://pub.dev/packages/native_toolchain_rust),
+which compiles the Rust crate with Cargo and registers the result as a
+Dart/Flutter code asset.
 
 If the project already has `hook/build.dart`, `integrate` preserves it and prints a warning instead of modifying it. Add `FlutterRustBridgeNativeAssetsBuilder` to the existing hook manually; see the generated hook from a new Native Assets project for the required call.
 
 For existing projects that already use Cargokit, see [Migrate from Cargokit to Native Assets](migrate-cargokit-to-native-assets).
+
+## OHOS
+
+When the selected platforms include OHOS and the Flutter SDK supports OHOS,
+the Native Assets backend selects
+[`flutter_rust_bridge_hooks_ohos`](https://pub.dev/packages/flutter_rust_bridge_hooks_ohos)
+instead of the standard hook. It uses
+[`native_toolchain_rust_ohos`](https://pub.dev/packages/native_toolchain_rust_ohos)
+to build the Rust library for the HAP. The standard hook remains the default
+for projects that do not target OHOS.
+
+For manual setup or migration, add the OHOS hook in the package that contains
+`hook/build.dart`:
+
+```bash
+flutter pub add flutter_rust_bridge_hooks_ohos
+```
+
+Use this import in the hook:
+
+```dart
+import 'package:flutter_rust_bridge_hooks_ohos/flutter_rust_bridge_hooks_ohos.dart';
+```
+
+The builder is still `FlutterRustBridgeNativeAssetsBuilder`. Remove the
+standard hooks dependency if you no longer use it. For project generation,
+the complete build hook, Rust target configuration, and HAP verification, see
+[HarmonyOS setup: Native Assets](../../guides/miscellaneous/harmony-os.md#native-assets-community-maintained).
 
 ## Rust crate requirements
 
