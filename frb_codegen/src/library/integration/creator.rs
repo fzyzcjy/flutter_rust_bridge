@@ -171,6 +171,16 @@ fn remove_package_ffi_template_files(dart_root: &Path) -> anyhow::Result<()> {
     if example_web_dir.exists() {
         fs::remove_dir_all(example_web_dir)?;
     }
+    let example_analysis_options = dart_root.join("example/analysis_options.yaml");
+    if example_analysis_options.exists() {
+        let text = fs::read_to_string(&example_analysis_options)?;
+        fs::write(
+            example_analysis_options,
+            Regex::new(r"(?m)^    - web/\*\*\r?\n")?
+                .replace_all(&text, "")
+                .as_bytes(),
+        )?;
+    }
     let readme_file = dart_root.join("README.md");
     if readme_file.exists() {
         fs::remove_file(readme_file)?;
@@ -266,6 +276,11 @@ mod tests {
         write_file(&dart_root.join("test").join("sample_test.dart"));
         write_file(&dart_root.join("example").join("lib").join("example.dart"));
         write_file(&dart_root.join("example").join("web").join("index.html"));
+        fs::write(
+            dart_root.join("example/analysis_options.yaml"),
+            "analyzer:\n  exclude:\n    - build/**\n    - web/**\n    - windows/**\n",
+        )
+        .unwrap();
         write_file(&dart_root.join("README.md"));
         fs::write(
             dart_root.join("pubspec.yaml"),
@@ -320,6 +335,10 @@ dev_dependencies:
         assert!(!dart_root.join("hook").join("build.dart").exists());
         assert!(!dart_root.join("test").exists());
         assert!(!dart_root.join("example").join("web").exists());
+        assert_eq!(
+            fs::read_to_string(dart_root.join("example/analysis_options.yaml")).unwrap(),
+            "analyzer:\n  exclude:\n    - build/**\n    - windows/**\n",
+        );
         assert!(!dart_root.join("README.md").exists());
         let pubspec = fs::read_to_string(dart_root.join("pubspec.yaml")).unwrap();
         assert!(!pubspec.contains("code_assets:"));

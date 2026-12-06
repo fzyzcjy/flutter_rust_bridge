@@ -41,7 +41,7 @@ winget @vsBuildToolsArgs
 
 $flutterRoot = "C:\flutter"
 if (-not (Test-Path -Path "$flutterRoot\bin\flutter.bat")) {
-    $flutterVersion = "3.44.1"
+    $flutterVersion = "3.50.0"
     $flutterZip = "C:\frb\downloads\flutter_windows.zip"
     New-Item -ItemType Directory -Force -Path "C:\frb\downloads" | Out-Null
     $flutterUrl = "https://storage.googleapis.com/flutter_infra_release/" +

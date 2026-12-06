@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:REPLACE_ME_DART_PACKAGE_NAME/src/rust/api/simple.dart';
 import 'package:REPLACE_ME_DART_PACKAGE_NAME/src/rust/frb_generated.dart';
 
