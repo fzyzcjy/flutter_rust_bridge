@@ -2,43 +2,83 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_apple_scaffold.dart';
 import 'package:path/path.dart' as path;
+import 'package:yaml/yaml.dart';
 
 // These shared apps are also built by the older OHOS Flutter fork. Other
 // examples follow the current Flutter template's standalone design packages.
 const _kLegacyOhosDesignPackages = {
-  'frb_example/flutter_via_create',
-  'frb_example/flutter_via_integrate',
+  // The create recipe removes Flutter's widget test; integrate keeps it.
+  'frb_example/flutter_via_create': ['lib/main.dart'],
+  'frb_example/flutter_via_integrate': [
+    'lib/main.dart',
+    'test/widget_test.dart',
+  ],
 };
 
 void preserveOhosCompatibleDesign({
   required String package,
   required String generatedPackageDir,
 }) {
-  final legacyApp = _kLegacyOhosDesignPackages.contains(package);
+  final legacyPaths = _kLegacyOhosDesignPackages[package] ?? const <String>[];
+  final legacyApp = legacyPaths.isNotEmpty;
+  final updates = <File, String>{};
+  const legacyImport = "import 'package:flutter/material.dart';";
+  const compatibleImport =
+      '// Keep the legacy Material API for the older OHOS Flutter fork.\n'
+      '// ignore: deprecated_member_use\n'
+      '$legacyImport';
+  final legacySources = [
+    for (final name in legacyPaths) File(path.join(generatedPackageDir, name)),
+  ];
+  for (final file in legacySources) {
+    if (!file.existsSync()) {
+      throw StateError('Missing required OHOS design source: ${file.path}');
+    }
+  }
   if (legacyApp) {
     final pubspec = File(path.join(generatedPackageDir, 'pubspec.yaml'));
-    pubspec.writeAsStringSync(
-      pubspec.readAsStringSync().replaceAll(
-        RegExp(
-          r'^  (material_ui|cupertino_ui): [^\r\n]*\r?\n',
-          multiLine: true,
-        ),
-        '',
-      ),
+    final text = pubspec.readAsStringSync();
+    final dependencies = (loadYaml(text) as YamlMap)['dependencies'] as YamlMap;
+    final designPackages = [
+      'material_ui',
+      'cupertino_ui',
+    ].where(dependencies.containsKey).toList();
+    final alreadyCompatible =
+        designPackages.isEmpty &&
+        legacySources.every((file) {
+          final source = file.readAsStringSync();
+          return source.contains(legacyImport) &&
+              !source.contains(
+                "import 'package:material_ui/material_ui.dart';",
+              );
+        });
+    final dependencyPattern = RegExp(
+      r'^  (material_ui|cupertino_ui): [^\r\n]*\r?\n',
+      multiLine: true,
     );
+    if (!alreadyCompatible &&
+        (designPackages.length != 1 ||
+            dependencyPattern.allMatches(text).length != 1)) {
+      throw StateError(
+        'Expected exactly one single-line design dependency in ${pubspec.path}; '
+        'the Flutter template may have changed.',
+      );
+    }
+    final updated = text.replaceAll(dependencyPattern, '');
+    final updatedDependencies =
+        (loadYaml(updated) as YamlMap)['dependencies'] as YamlMap;
+    if (['material_ui', 'cupertino_ui'].any(updatedDependencies.containsKey)) {
+      throw StateError('Design dependencies remain in ${pubspec.path}');
+    }
+    updates[pubspec] = updated;
   }
 
   for (final relativePath in [
-    if (legacyApp) ...['lib/main.dart', 'test/widget_test.dart'],
+    ...legacyPaths,
     'ohos/ohos_device_smoke_main.dart',
   ]) {
     final file = File(path.join(generatedPackageDir, relativePath));
     if (!file.existsSync()) continue;
-    const legacyImport = "import 'package:flutter/material.dart';";
-    const compatibleImport =
-        '// Keep the legacy Material API for the older OHOS Flutter fork.\n'
-        '// ignore: deprecated_member_use\n'
-        '$legacyImport';
     var text = file
         .readAsStringSync()
         .replaceAll('\r\n', '\n')
@@ -52,7 +92,13 @@ void preserveOhosCompatibleDesign({
         compatibleImport,
       );
     }
-    file.writeAsStringSync(text);
+    if (!text.contains(compatibleImport)) {
+      throw StateError('Missing expected Material import in ${file.path}');
+    }
+    updates[file] = text;
+  }
+  for (final entry in updates.entries) {
+    entry.key.writeAsStringSync(entry.value);
   }
 }
 
