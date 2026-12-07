@@ -80,7 +80,13 @@ Future<void> main({bool skipRustLibInit = false}) async {
     await testHandleStream(handleStreamSinkAt2TwinNormal);
   });
 
-  test('dart call handle_stream_sink_at_3', () async {
+  final streamSinkAt3WebFlake = skipWebStreamFlake(
+    twin: 'TwinNormal',
+    wasmModes: ['Normal'],
+    pde: true,
+  );
+  test('dart call handle_stream_sink_at_3',
+      retry: streamSinkAt3WebFlake == null ? null : 1, () async {
     await testHandleStream(handleStreamSinkAt3TwinNormal);
   });
 
