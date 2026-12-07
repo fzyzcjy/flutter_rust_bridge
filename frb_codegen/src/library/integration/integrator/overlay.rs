@@ -9,6 +9,35 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+pub(super) fn material_import_for_project(
+    dart_root: &Path,
+    template: Template,
+    include_ohos: bool,
+) -> Result<&'static str> {
+    if include_ohos {
+        return Ok(
+            "// Keep the legacy Material API for the older OHOS Flutter fork.\n\
+                   // ignore: deprecated_member_use\n\
+                   import 'package:flutter/material.dart';",
+        );
+    }
+
+    let app_root = match template {
+        Template::App => dart_root.to_owned(),
+        Template::Plugin => dart_root.join("example"),
+    };
+    let pubspec: serde_json::Value =
+        serde_yaml::from_slice(&std::fs::read(app_root.join("pubspec.yaml"))?)?;
+    if pubspec["dependencies"].get("material_ui").is_some() {
+        return Ok("import 'package:material_ui/material_ui.dart';");
+    }
+
+    // Older Flutter templates and existing apps can still use the built-in API.
+    Ok("// This project uses Flutter's built-in Material API.\n\
+        // ignore: deprecated_member_use\n\
+        import 'package:flutter/material.dart';")
+}
+
 fn execute_overlay_dir(
     current_reference_dir: &Dir,
     replacements: &HashMap<&'static str, &str>,
@@ -371,7 +400,8 @@ mod tests {
     use super::NativeAssetsHooks;
     use super::{
         backend_shared_template_dir, backend_template_dir, compute_existing_file_warning,
-        compute_replacements, execute_overlay_templates, filter_file, modify_file,
+        compute_replacements, execute_overlay_templates, filter_file, material_import_for_project,
+        modify_file,
     };
     use crate::integration::integrator::IntegrateConfig;
     use crate::misc::{FvmInstallMode, IntegrationBackend, Template};
@@ -403,6 +433,41 @@ mod tests {
         assert!(backend_template_dir(IntegrationBackend::Cargokit, Template::Plugin).is_some());
         assert!(backend_template_dir(IntegrationBackend::NativeAssets, Template::App).is_none());
         assert!(backend_template_dir(IntegrationBackend::NativeAssets, Template::Plugin).is_some());
+    }
+
+    /// Selects the app or plugin example's declared Material API, retaining older SDKs and OHOS.
+    #[test]
+    fn material_import_respects_project_dependencies_and_ohos() {
+        for template in [Template::App, Template::Plugin] {
+            for modern in [false, true] {
+                let temp = tempfile::tempdir().unwrap();
+                let app_root = match template {
+                    Template::App => temp.path().to_owned(),
+                    Template::Plugin => temp.path().join("example"),
+                };
+                std::fs::create_dir_all(&app_root).unwrap();
+                let dependency = if modern {
+                    "  material_ui: ^1.1.0\n"
+                } else {
+                    ""
+                };
+                std::fs::write(
+                    app_root.join("pubspec.yaml"),
+                    format!("dependencies:\n  flutter:\n    sdk: flutter\n{dependency}"),
+                )
+                .unwrap();
+                let actual = material_import_for_project(temp.path(), template, false).unwrap();
+                if modern {
+                    assert_eq!(actual, "import 'package:material_ui/material_ui.dart';");
+                } else {
+                    assert!(actual.contains("import 'package:flutter/material.dart';"));
+                }
+                let ohos = material_import_for_project(temp.path(), template, true).unwrap();
+                assert!(ohos.contains("older OHOS Flutter fork"));
+                assert!(ohos.contains("import 'package:flutter/material.dart';"));
+                assert!(!ohos.contains("package:material_ui"));
+            }
+        }
     }
 
     /// Builds release and local-dependency replacement maps with the OHOS platform text.
@@ -664,6 +729,14 @@ mod tests {
 
             execute_overlay_templates(&replacements, temp_dir.path(), &config, false, "demo")
                 .unwrap();
+
+            let main_path = match template {
+                Template::App => "lib/main.dart",
+                Template::Plugin => "example/lib/main.dart",
+            };
+            let main = std::fs::read_to_string(temp_dir.path().join(main_path)).unwrap();
+            assert!(main.contains("import 'package:material_ui/material_ui.dart';"));
+            assert!(!main.contains("import 'package:flutter/material.dart';"));
 
             for path in present_paths {
                 assert!(temp_dir.path().join(path).is_file(), "missing {path}");

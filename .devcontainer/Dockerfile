@@ -1,7 +1,7 @@
 FROM ghcr.io/cirruslabs/android-sdk:36
 
 # Inlined from https://github.com/cirruslabs/docker-images-flutter/blob/master/sdk/Dockerfile
-ARG FLUTTER_VERSION=3.47.0
+ARG FLUTTER_VERSION=3.50.0
 ENV FLUTTER_HOME=/sdks/flutter \
     FLUTTER_VERSION=${FLUTTER_VERSION}
 ENV FLUTTER_ROOT=${FLUTTER_HOME}
@@ -106,11 +106,12 @@ RUN ARCH="$(dpkg --print-architecture)" && \
         | tar -xJ -C /usr/local --strip-components=1
 
 # Install wasm-pack for web tests (using cargo for better reliability)
-RUN cargo install wasm-pack
+RUN cargo install wasm-pack --version 0.15.1 --locked
 
 # Install extra CLI tools used by internal generation and coverage workflows
-RUN cargo install cargo-expand && \
-    cargo install cargo-llvm-cov && \
+# Pin cargo-expand to keep its Rust requirement compatible with this image.
+RUN cargo install cargo-expand --version 1.0.127 --locked && \
+    cargo install cargo-llvm-cov --version 0.6.24 --locked && \
     npm install -g all-contributors-cli "yarn@${YARN_VERSION}"
 
 # Install Chromium for web tests (headless testing). Google Chrome does not

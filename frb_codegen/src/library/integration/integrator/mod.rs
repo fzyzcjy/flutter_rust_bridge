@@ -5,7 +5,7 @@ mod pubspec;
 use self::backend_cargokit::{
     exclude_cargokit_from_outer_analyzer, modify_permissions, setup_cargokit_dependencies,
 };
-use self::overlay::{compute_replacements, execute_overlay_templates};
+use self::overlay::{compute_replacements, execute_overlay_templates, material_import_for_project};
 pub(crate) use self::pubspec::pub_add_dependency_frb;
 use self::pubspec::{add_publish_to_none, pub_add_dependencies, NativeAssetsHooks};
 use crate::library::commands::cargo::cargo_fetch;
@@ -141,6 +141,12 @@ pub fn integrate(config: IntegrateConfig) -> Result<()> {
     );
     if let Some(dependency) = local_rust_dependency.as_deref() {
         replacements.insert("REPLACE_ME_RUST_FRB_DEPENDENCY", dependency);
+    }
+    if config.enable_write_lib {
+        replacements.insert(
+            "import 'package:material_ui/material_ui.dart';",
+            material_import_for_project(&dart_root, config.template, include_ohos)?,
+        );
     }
     execute_overlay_templates(
         &replacements,
