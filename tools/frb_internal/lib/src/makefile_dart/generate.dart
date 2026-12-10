@@ -17,6 +17,7 @@ import 'package:flutter_rust_bridge_internal/src/makefile_dart/generate_from_scr
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_apple_scaffold.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_diff_exclusions.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_ohos_scaffold.dart';
+import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_pubspec_locks.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/pubspec_normalizer.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/misc.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/release.dart';
@@ -561,8 +562,19 @@ Future<void> generateRunFrbCodegenCommandIntegrate(
           package: config.package,
           generatedPackageDir: dirPackage,
         );
+        preserveIntegratePubspecLocks(
+          originalPackageDir: dirTempOriginal,
+          generatedPackageDir: dirPackage,
+        );
         normalizePubspecFiles(packageRoot: dirPackage);
         await runPubGet(config.package, kDartModeOfPackage[config.package]!);
+        if (File(path.join(dirPackage, 'example', 'pubspec.yaml'))
+            .existsSync()) {
+          await runPubGet(
+            path.join(config.package, 'example'),
+            DartMode.flutter,
+          );
+        }
         await executeFrbCodegen(
           'generate',
           relativePwd: config.package,
