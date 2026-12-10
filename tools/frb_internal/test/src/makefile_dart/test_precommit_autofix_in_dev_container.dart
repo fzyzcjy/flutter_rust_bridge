@@ -22,12 +22,12 @@ void main() {
             return const RunCommandOutput(stdout: '', stderr: '', exitCode: 0);
           },
       dockerfilePath: '/repo/.devcontainer/Dockerfile',
-      imageRef: 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.47.0-rust-1.93.1-nightly-2025-02-01',
+      imageRef: 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.50.0-rust-1.93.1-nightly-2025-02-01',
     );
 
     expect(commands, [
-      "docker pull 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.47.0-rust-1.93.1-nightly-2025-02-01'",
-      "docker build -f '/repo/.devcontainer/Dockerfile' -t 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.47.0-rust-1.93.1-nightly-2025-02-01' '/repo/.devcontainer'",
+      "docker pull 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.50.0-rust-1.93.1-nightly-2025-02-01'",
+      "docker build -f '/repo/.devcontainer/Dockerfile' -t 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.50.0-rust-1.93.1-nightly-2025-02-01' '/repo/.devcontainer'",
     ]);
   });
 
@@ -105,7 +105,7 @@ void main() {
       githubHeadSha: 'abc123',
       githubRunId: '456',
       hasPatch: true,
-      imageRef: 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.47.0-rust-1.93.1-nightly-2025-02-01',
+      imageRef: 'fzyzcjy/flutter_rust_bridge_dev:flutter-3.50.0-rust-1.93.1-nightly-2025-02-01',
       outputPath: '/tmp/precommit-autofix.diff',
     );
 

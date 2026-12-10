@@ -266,6 +266,11 @@ mod tests {
         write_file(&dart_root.join("test").join("sample_test.dart"));
         write_file(&dart_root.join("example").join("lib").join("example.dart"));
         write_file(&dart_root.join("example").join("web").join("index.html"));
+        fs::write(
+            dart_root.join("example/analysis_options.yaml"),
+            "analyzer:\n  exclude:\n    - build/**\n    - web/**\n    - windows/**\n",
+        )
+        .unwrap();
         write_file(&dart_root.join("README.md"));
         fs::write(
             dart_root.join("pubspec.yaml"),
@@ -320,6 +325,10 @@ dev_dependencies:
         assert!(!dart_root.join("hook").join("build.dart").exists());
         assert!(!dart_root.join("test").exists());
         assert!(!dart_root.join("example").join("web").exists());
+        assert_eq!(
+            fs::read_to_string(dart_root.join("example/analysis_options.yaml")).unwrap(),
+            "analyzer:\n  exclude:\n    - build/**\n    - web/**\n    - windows/**\n",
+        );
         assert!(!dart_root.join("README.md").exists());
         let pubspec = fs::read_to_string(dart_root.join("pubspec.yaml")).unwrap();
         assert!(!pubspec.contains("code_assets:"));

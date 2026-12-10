@@ -23,7 +23,10 @@ dependencies:
 ''');
       const modernImport = "import 'package:material_ui/material_ui.dart';\n";
       final sources = [
-        for (final name in ['lib/main.dart', 'test/widget_test.dart'])
+        for (final name in [
+          'lib/main.dart',
+          if (!package.endsWith('flutter_via_create')) 'test/widget_test.dart',
+        ])
           File('${temp.path}/$name')
             ..createSync(recursive: true)
             ..writeAsStringSync(modernImport),
@@ -112,6 +115,84 @@ import 'package:flutter/material.dart';
       },
     );
   }
+
+  for (final invalid in [
+    'missing dependency',
+    'block dependency',
+    'two design dependencies',
+    'missing lib/main.dart',
+    'missing test/widget_test.dart',
+    'missing import',
+  ]) {
+    test('OHOS design rejects $invalid before changing files', () {
+      final temp = Directory.systemTemp.createTempSync('frb-ohos-invalid-');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final dependency = switch (invalid) {
+        'missing dependency' => '',
+        'block dependency' => '  material_ui:\n    version: ^1.1.0\n',
+        'two design dependencies' =>
+          '  material_ui: ^1.1.0\n  cupertino_ui: ^1.0.0\n',
+        _ => '  material_ui: ^1.1.0\n',
+      };
+      final pubspec = File('${temp.path}/pubspec.yaml')
+        ..writeAsStringSync(
+          'dependencies:\n  flutter:\n    sdk: flutter\n$dependency',
+        );
+      final sources = [
+        for (final name in ['lib/main.dart', 'test/widget_test.dart'])
+          if (invalid != 'missing $name')
+            File('${temp.path}/$name')
+              ..createSync(recursive: true)
+              ..writeAsStringSync(
+                invalid == 'missing import'
+                    ? 'void main() {}\n'
+                    : "import 'package:material_ui/material_ui.dart';\n",
+              ),
+      ];
+      final before = {
+        for (final file in [pubspec, ...sources]) file: file.readAsStringSync(),
+      };
+
+      expect(
+        () => preserveOhosCompatibleDesign(
+          package: 'frb_example/flutter_via_integrate',
+          generatedPackageDir: temp.path,
+        ),
+        throwsStateError,
+      );
+      for (final entry in before.entries) {
+        expect(entry.key.readAsStringSync(), entry.value);
+      }
+    });
+  }
+
+  test('OHOS fork without standalone design dependencies stays compatible', () {
+    final temp = Directory.systemTemp.createTempSync('frb-ohos-legacy-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final pubspec = File('${temp.path}/pubspec.yaml')
+      ..writeAsStringSync('dependencies:\n  flutter:\n    sdk: flutter\n');
+    final sources = [
+      for (final name in ['lib/main.dart', 'test/widget_test.dart'])
+        File('${temp.path}/$name')
+          ..createSync(recursive: true)
+          ..writeAsStringSync("import 'package:flutter/material.dart';\n"),
+    ];
+    preserveOhosCompatibleDesign(
+      package: 'frb_example/flutter_via_integrate',
+      generatedPackageDir: temp.path,
+    );
+    expect(pubspec.readAsStringSync(), isNot(contains('material_ui:')));
+    for (final file in sources) {
+      expect(
+        file.readAsStringSync(),
+        contains('// ignore: deprecated_member_use'),
+      );
+      expect(
+        file.readAsStringSync(),
+        contains("import 'package:flutter/material.dart';"),
+      );
+    }
+  });
 
   test('preserved OHOS scaffold paths are explicit', () {
     expect(preservedOhosScaffoldPaths('frb_example/flutter_via_create'), [
