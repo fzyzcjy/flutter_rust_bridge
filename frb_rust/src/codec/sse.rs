@@ -157,13 +157,16 @@ mod tests {
     /// Represents the smallest SSE payload with no bytes.
     #[test]
     fn test_simplest() {
-        assert_eq!(Rust2DartMessageSse::simplest().0, vec![]);
+        assert_eq!(Rust2DartMessageSse::simplest().0, Vec::<u8>::new());
     }
 
     /// Builds an empty serializer through the default implementation.
     #[test]
     fn test_serializer_default() {
-        assert_eq!(SseSerializer::default().cursor.into_inner(), vec![]);
+        assert_eq!(
+            SseSerializer::default().cursor.into_inner(),
+            Vec::<u8>::new()
+        );
     }
 
     /// Prefixes serialized data with the selected Rust-to-Dart action.
