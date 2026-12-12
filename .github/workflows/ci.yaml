@@ -222,6 +222,7 @@ jobs:
 
       # execute
       - run: ./frb_internal lint-rust
+      - run: ./frb_internal lint-rust-web-panic-unwind
 
   lint_dart_primary:
     needs: plan_ci

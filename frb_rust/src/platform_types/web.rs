@@ -35,7 +35,8 @@ impl BroadcastChannelState {
             channel_of_name: Default::default(),
             pending_close: Default::default(),
             close_scheduled: false,
-            close_callback: Closure::wrap(Box::new(close_pending_message_ports) as Box<dyn FnMut()>),
+            // A fn item, unwind safe as wasm-bindgen requires under `panic = "unwind"` (a boxed `dyn FnMut` is not)
+            close_callback: Closure::new(close_pending_message_ports),
         }
     }
 
