@@ -13,8 +13,6 @@ dependencies:
     path: ../../frb_hooks
 
 dev_dependencies:
-  flutter_test:
-    sdk: flutter
   flutter_lints: ^6.0.0
   integration_test:
     sdk: flutter
