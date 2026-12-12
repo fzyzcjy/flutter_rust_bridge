@@ -8,14 +8,16 @@ import 'package:flutter_rust_bridge/src/platform_types/platform_types.dart';
 /// {@macro flutter_rust_bridge.only_for_generated_code}
 class GeneralizedFrbRustBinding {
   final MultiPackageCBinding _binding;
+  final ffi.DynamicLibrary _dynamicLibrary;
   final String _externalLibraryDebugInfo;
 
-  /// Notifies Rust side of an isolate group shutdown. Initialized in
-  /// [initShutdownWatcher].
+  /// Notify Rust side of this isolate's shutdown, one watcher for each native
+  /// library. Initialized in [initShutdownWatcher].
   ///
-  /// It is static and initialized only once since there supposed to be only
-  /// one per isolate.
-  static _ShutdownWatcher? _shutdownWatcher;
+  /// Each library counts its isolates on its own, in its
+  /// `frb_create_shutdown_callback`, so the address of that function is the
+  /// key. It is static so that a watcher lives as long as the isolate.
+  static final _shutdownWatchers = <int, _ShutdownWatcher>{};
 
   /// {@macro flutter_rust_bridge.only_for_generated_code}
   GeneralizedFrbRustBinding(
@@ -34,6 +36,7 @@ class GeneralizedFrbRustBinding {
            packageSymbols.contains(name) ? '$nativeSymbolPrefix$name' : name,
          );
        }),
+       _dynamicLibrary = externalLibrary.ffiDynamicLibrary,
        _externalLibraryDebugInfo = externalLibrary.debugInfo;
 
   /// {@macro flutter_rust_bridge.only_for_generated_code}
@@ -48,7 +51,10 @@ class GeneralizedFrbRustBinding {
 
   /// {@macro flutter_rust_bridge.only_for_generated_code}
   void initShutdownWatcher() {
-    _shutdownWatcher ??= _ShutdownWatcher(
+    final createShutdownCallback = _dynamicLibrary.lookup<ffi.Void>(
+      'frb_create_shutdown_callback',
+    );
+    _shutdownWatchers[createShutdownCallback.address] ??= _ShutdownWatcher(
       _binding.frb_create_shutdown_callback(),
     );
   }
