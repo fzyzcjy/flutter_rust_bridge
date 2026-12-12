@@ -1,0 +1,40 @@
+name: "Setup Flutter SDK"
+description: "Setup the Flutter SDK, and add it to the PATH"
+inputs:
+  version:
+    description: "The version to install"
+    required: true
+  cache:
+    description: "Cache the pub dependencies. Default: false"
+    required: false
+    default: "false"
+runs:
+  using: "composite"
+  steps:
+    # Git for Windows 2.56.1 no longer ships `unzip`, which the setup action needs on Windows.
+    - if: ${{ runner.os == 'Windows' }}
+      name: Provide unzip on Windows
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v unzip > /dev/null 2>&1; then
+          exit 0
+        fi
+        shim_dir="${RUNNER_TEMP}/unzip-shim"
+        mkdir -p "${shim_dir}"
+        cat > "${shim_dir}/unzip" <<'EOF'
+        #!/bin/sh
+        set -e
+        if [ "$#" -ne 3 ] || [ "$2" != "-d" ]; then
+          echo "unzip shim: only 'unzip ARCHIVE -d DIR' is supported, got: $*" >&2
+          exit 2
+        fi
+        mkdir -p "$3"
+        exec "$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe" -xf "$1" -C "$3"
+        EOF
+        chmod +x "${shim_dir}/unzip"
+        echo "${shim_dir}" >> "${GITHUB_PATH}"
+    - uses: flutter-actions/setup-flutter@v4.3
+      with:
+        version: ${{ inputs.version }}
+        cache: ${{ inputs.cache }}
