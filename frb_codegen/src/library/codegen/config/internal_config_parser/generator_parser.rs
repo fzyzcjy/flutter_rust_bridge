@@ -20,6 +20,7 @@ use anyhow::Context;
 use itertools::Itertools;
 use pathdiff::diff_paths;
 use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(super) struct Args<'a> {
@@ -166,7 +167,40 @@ fn compute_default_external_library_loader(
             .as_deref()
             .unwrap_or("wasm_bindgen")
             .into(),
+        code_asset_id: compute_code_asset_id(dart_root),
     }
+}
+
+/// Must match the default `assetName` of `FlutterRustBridgeNativeAssetsBuilder` in `frb_hooks`.
+const DEFAULT_NATIVE_ASSET_NAME: &str = "src/rust/frb_generated.io.dart";
+
+/// `DynamicLibrary.codeAsset` is available since Dart 3.14.
+const MIN_DART_SDK_FOR_CODE_ASSET: (u64, u64) = (3, 14);
+
+/// Only when the package requires a Dart SDK that has `DynamicLibrary.codeAsset`,
+/// so that the generated code still compiles for older SDKs.
+fn compute_code_asset_id(dart_root: &Path) -> Option<String> {
+    let pubspec: serde_yaml::Value =
+        serde_yaml::from_slice(&fs::read(dart_root.join("pubspec.yaml")).ok()?).ok()?;
+    let sdk_constraint = pubspec.get("environment")?.get("sdk")?.as_str()?;
+    if dart_sdk_lower_bound(sdk_constraint)? < MIN_DART_SDK_FOR_CODE_ASSET {
+        return None;
+    }
+    let package_name = pubspec.get("name")?.as_str()?;
+    Some(format!(
+        "package:{package_name}/{DEFAULT_NATIVE_ASSET_NAME}"
+    ))
+}
+
+/// The `(major, minor)` lower bound of constraints such as `^3.14.0` or `>=3.14.0 <4.0.0`.
+fn dart_sdk_lower_bound(constraint: &str) -> Option<(u64, u64)> {
+    let lower_bound = constraint.split_whitespace().find_map(|part| {
+        (part.strip_prefix(">="))
+            .or_else(|| part.strip_prefix('^'))
+            .or_else(|| (!part.starts_with(['<', '>'])).then_some(part))
+    })?;
+    let version = semver::Version::parse(lower_bound).ok()?;
+    Some((version.major, version.minor))
 }
 
 fn compute_default_external_library_stem(rust_crate_dir: &Path) -> anyhow::Result<String> {
@@ -218,8 +252,10 @@ fn compute_dart_type_rename(config: &Config) -> anyhow::Result<HashMap<String, S
 #[cfg(test)]
 mod tests {
     use super::{
-        compute_c_symbol_prefix, compute_dart_type_rename, compute_default_external_library_loader,
-        compute_default_external_library_relative_directory, fallback_llvm_path,
+        compute_c_symbol_prefix, compute_code_asset_id, compute_dart_type_rename,
+        compute_default_external_library_loader,
+        compute_default_external_library_relative_directory, dart_sdk_lower_bound,
+        fallback_llvm_path,
     };
     use crate::codegen::Config;
     use serial_test::serial;
@@ -331,6 +367,38 @@ mod tests {
         assert_eq!(loader.io_directory, "../native/target/release/");
         assert_eq!(loader.web_prefix, "assets/");
         assert_eq!(loader.wasm_bindgen_name, "custom_wasm");
+        Ok(())
+    }
+
+    /// Reads the lower bound of common Dart SDK constraint forms.
+    #[test]
+    fn dart_sdk_lower_bound_parses_constraint_forms() {
+        assert_eq!(dart_sdk_lower_bound("^3.14.0"), Some((3, 14)));
+        assert_eq!(dart_sdk_lower_bound(">=3.14.0-0 <4.0.0"), Some((3, 14)));
+        assert_eq!(dart_sdk_lower_bound("<4.0.0 >=3.9.2"), Some((3, 9)));
+        assert_eq!(dart_sdk_lower_bound("3.15.1"), Some((3, 15)));
+        assert_eq!(dart_sdk_lower_bound(">3.13.0"), None);
+        assert_eq!(dart_sdk_lower_bound("any"), None);
+    }
+
+    /// Uses the code asset id only when the pubspec requires Dart >= 3.14.
+    #[test]
+    fn code_asset_id_requires_dart_sdk_with_code_asset() -> anyhow::Result<()> {
+        let temp_dir = tempdir()?;
+        let code_asset_id_for = |pubspec: &str| -> anyhow::Result<Option<String>> {
+            fs::write(temp_dir.path().join("pubspec.yaml"), pubspec)?;
+            Ok(compute_code_asset_id(temp_dir.path()))
+        };
+
+        assert_eq!(
+            code_asset_id_for("name: my_pkg\nenvironment:\n  sdk: ^3.14.0\n")?,
+            Some("package:my_pkg/src/rust/frb_generated.io.dart".to_owned())
+        );
+        assert_eq!(
+            code_asset_id_for("name: my_pkg\nenvironment:\n  sdk: '>=3.9.2 <4.0.0'\n")?,
+            None
+        );
+        assert_eq!(code_asset_id_for("name: my_pkg\n")?, None);
         Ok(())
     }
 
