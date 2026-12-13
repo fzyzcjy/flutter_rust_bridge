@@ -106,12 +106,12 @@ RUN ARCH="$(dpkg --print-architecture)" && \
         | tar -xJ -C /usr/local --strip-components=1
 
 # Install wasm-pack for web tests (using cargo for better reliability)
-RUN cargo install wasm-pack
+RUN cargo install wasm-pack --version 0.15.1 --locked
 
 # Install extra CLI tools used by internal generation and coverage workflows
 # Pin cargo-expand to keep its Rust requirement compatible with this image.
 RUN cargo install cargo-expand --version 1.0.127 --locked && \
-    cargo install cargo-llvm-cov && \
+    cargo install cargo-llvm-cov --version 0.6.24 --locked && \
     npm install -g all-contributors-cli "yarn@${YARN_VERSION}"
 
 # Install Chromium for web tests (headless testing). Google Chrome does not
