@@ -1018,7 +1018,7 @@
         },
         {
           "info": {
-            "image": "macos-15-intel",
+            "image": "macos-15",
             "platform": "macos",
             "target": "desktop",
             "device": "macos",
@@ -1079,7 +1079,7 @@
         },
         {
           "info": {
-            "image": "macos-15-intel",
+            "image": "macos-15",
             "platform": "macos",
             "target": "desktop",
             "device": "macos",
