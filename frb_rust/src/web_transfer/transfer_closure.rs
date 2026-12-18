@@ -63,9 +63,12 @@ impl TransferClosure<JsValue> {
 #[wasm_bindgen]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn receive_transfer_closure(
-    payload: *mut TransferClosurePayload<JsValue>,
+    // The pointer as its ABI integer: under `panic = "unwind"`, wasm-bindgen requires an export's arguments to be
+    // `UnwindSafe`, which a raw pointer to a boxed `FnOnce` is not.
+    payload: u32,
     transfer: Box<[JsValue]>,
 ) -> Result<(), JsValue> {
+    let payload = payload as usize as *mut TransferClosurePayload<JsValue>;
     let closure = unsafe { Box::from_raw(payload) };
     (closure.func)(&transfer);
     // Once we're done here, notify the host scope so that it can reclaim this worker.
