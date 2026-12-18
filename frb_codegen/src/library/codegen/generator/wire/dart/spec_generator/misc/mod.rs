@@ -130,6 +130,13 @@ fn generate_boilerplate(
     );
 
     let codegen_version = env!("CARGO_PKG_VERSION");
+    let (code_asset_init_fallback, code_asset_io, code_asset_web) = generate_code_asset_loader(
+        context
+            .config
+            .default_external_library_loader
+            .code_asset_id
+            .as_deref(),
+    );
 
     Ok(Acc {
         common: vec![WireDartOutputCode {
@@ -163,7 +170,7 @@ fn generate_boilerplate(
                     await instance.initImpl(
                       api: api,
                       handler: handler,
-                      externalLibrary: externalLibrary,
+                      externalLibrary: externalLibrary{code_asset_init_fallback},
                       forceSameCodegenVersion: forceSameCodegenVersion,
                     );
                   }}
@@ -234,10 +241,12 @@ fn generate_boilerplate(
                     {universal_imports}
                     import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
                     import 'frb_generated.dart';
+                    import 'dart:ffi' as ffi;
                     "
                 ),
                 ..Default::default()
             },
+            body: code_asset_io,
             ..Default::default()
         }],
         web: vec![WireDartOutputCode {
@@ -252,9 +261,34 @@ fn generate_boilerplate(
                 ),
                 ..Default::default()
             },
+            body: code_asset_web,
             ..Default::default()
         }],
     })
+}
+
+/// Prefer the Native Assets code asset, which also works in `dart run`, `dart test` and
+/// `flutter test`. Falls back to the default loader, e.g. for Cargokit projects.
+fn generate_code_asset_loader(code_asset_id: Option<&str>) -> (String, String, String) {
+    let Some(code_asset_id) = code_asset_id else {
+        return Default::default();
+    };
+    (
+        " ?? tryLoadCodeAssetExternalLibrary()".to_owned(),
+        format!(
+            "@internal
+            ExternalLibrary? tryLoadCodeAssetExternalLibrary() {{
+              try {{
+                return ExternalLibrary.fromDynamicLibrary(ffi.DynamicLibrary.codeAsset('{code_asset_id}'));
+              }} catch (_) {{
+                return null;
+              }}
+            }}"
+        ),
+        "@internal
+        ExternalLibrary? tryLoadCodeAssetExternalLibrary() => null;"
+            .to_owned(),
+    )
 }
 
 fn generate_execute_dart_initializers<'a>(
@@ -286,7 +320,18 @@ fn generate_import_dart_api_layer(
 
 #[cfg(test)]
 mod tests {
-    use super::generate_execute_dart_initializers;
+    use super::{generate_code_asset_loader, generate_execute_dart_initializers};
+
+    /// Emits the code asset loader only when a code asset id is configured.
+    #[test]
+    fn test_generate_code_asset_loader() {
+        assert_eq!(generate_code_asset_loader(None), Default::default());
+
+        let (init_fallback, io, web) = generate_code_asset_loader(Some("package:a/b.dart"));
+        assert_eq!(init_fallback, " ?? tryLoadCodeAssetExternalLibrary()");
+        assert!(io.contains("ffi.DynamicLibrary.codeAsset('package:a/b.dart')"));
+        assert!(web.contains("tryLoadCodeAssetExternalLibrary() => null"));
+    }
 
     /// Appends one newline after each Dart initializer while preserving multiline code.
     #[test]

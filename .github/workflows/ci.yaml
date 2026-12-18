@@ -642,6 +642,34 @@ jobs:
       # execute
       - run: ./frb_internal test-build-runner-preservation
 
+  # The example keeps an old Dart SDK constraint (path-based loader, see `test_flutter_minimum`),
+  # so raise it to make the generated code load via `DynamicLibrary.codeAsset` (#3379)
+  test_native_assets_code_asset:
+    needs: plan_ci
+    if: ${{ fromJSON(needs.plan_ci.outputs.plan).test_native_assets_code_asset.enable == true }}
+    name: 'Test :: NativeAssetsCodeAsset'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: flutter-actions/setup-flutter@v4.3
+        with:
+          cache: true
+          version: ${{ env.FRB_MAIN_FLUTTER_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.FRB_MAIN_RUST_VERSION }}
+      - working-directory: frb_example/flutter_package_native_assets
+        run: |
+          sed -i 's/^  sdk: \^3.11.0$/  sdk: ^3.14.0/' pubspec.yaml
+          cargo run --manifest-path ../../frb_codegen/Cargo.toml -- generate
+          grep -qF "'package:flutter_package_native_assets/src/rust/frb_generated.io.dart'" lib/src/rust/frb_generated.io.dart
+          dart analyze --fatal-infos lib
+          mkdir bin && echo "import 'package:flutter_package_native_assets/flutter_package_native_assets.dart'; main() async { await RustLib.init(); print(greet(name: 'Tom')); }" > bin/main.dart
+          dart run bin/main.dart | grep -x 'Hello, Tom!'
+
   test_mimic_quickstart:
     needs: plan_ci
     if: ${{ fromJSON(needs.plan_ci.outputs.plan).test_mimic_quickstart.enable == true }}

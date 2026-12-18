@@ -126,6 +126,7 @@ final kCiJobs = [
     ]),
   ),
   const CiJob('test_build_runner_preservation'),
+  const CiJob('test_native_assets_code_asset'),
   CiJob(
     'test_mimic_quickstart',
     matrix: CiMatrix([
@@ -178,6 +179,10 @@ final kCiJobs = [
       {'package': 'frb_example/flutter_via_create', 'flutter': '3.41.0'},
       {
         'package': 'frb_example/flutter_via_create_native_assets',
+        'flutter': '3.47.0',
+      },
+      {
+        'package': 'frb_example/flutter_package_native_assets/example',
         'flutter': '3.47.0',
       },
     ]),

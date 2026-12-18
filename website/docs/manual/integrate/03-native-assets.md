@@ -42,3 +42,10 @@ crate-type = ["staticlib", "cdylib"]
 
 The crate also needs a `rust-toolchain.toml` that pins a concrete Rust toolchain and lists the supported targets.
 Do not rely on a floating `stable`, `beta`, or `nightly` channel for reproducible build hooks.
+
+## Loading the library
+
+If `pubspec.yaml` requires Dart >= 3.14 (e.g. `sdk: ^3.14.0`), `RustLib.init()` loads the library with `DynamicLibrary.codeAsset`, which also works in pure Dart packages, `dart test` and `flutter test`.
+If you changed `assetName` in `hook/build.dart`, pass `externalLibrary: ExternalLibrary.fromDynamicLibrary(DynamicLibrary.codeAsset('package:<package name>/<assetName>'))` to `RustLib.init()`.
+
+With older SDKs, pure Dart packages need `FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` set to the directory of the library built by the hook.
