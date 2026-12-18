@@ -1,0 +1,129 @@
+import 'dart:io';
+
+import 'package:hooks/hooks.dart';
+import 'package:logging/logging.dart';
+import 'package:meta/meta.dart';
+import 'package:native_toolchain_rust_ohos/native_toolchain_rust_ohos.dart'
+    as native_toolchain_rust_ohos;
+
+import 'build_lock.dart';
+
+export 'package:native_toolchain_rust_ohos/native_toolchain_rust_ohos.dart'
+    show RustBuildException;
+
+/// The mode used for `cargo build`.
+typedef FlutterRustBridgeBuildMode = native_toolchain_rust_ohos.BuildMode;
+
+/// Builds flutter_rust_bridge Rust code through Dart/Flutter Native Assets.
+final class FlutterRustBridgeNativeAssetsBuilder implements Builder {
+  /// Creates a Native Assets builder for a flutter_rust_bridge Rust crate.
+  const FlutterRustBridgeNativeAssetsBuilder({
+    this.assetName = 'src/rust/frb_generated.io.dart',
+    this.cratePath = 'rust',
+    this.buildMode = native_toolchain_rust_ohos.BuildMode.release,
+    this.enableDefaultFeatures = true,
+    this.features = const <String>[],
+    this.extraCargoBuildArgs = const <String>[],
+    this.extraCargoEnvironmentVariables = const <String, String>{},
+    this.assetRouting = const <AssetRouting>[ToAppBundle()],
+  });
+
+  /// The Dart library URI, relative to `lib/`, that owns the generated binding.
+  final String assetName;
+
+  /// The Rust crate path, relative to the Dart package root.
+  final String cratePath;
+
+  /// The Cargo build mode.
+  final FlutterRustBridgeBuildMode buildMode;
+
+  /// Whether Cargo should enable default crate features.
+  final bool enableDefaultFeatures;
+
+  /// Cargo features to enable.
+  final List<String> features;
+
+  /// Extra arguments passed to `cargo build`.
+  final List<String> extraCargoBuildArgs;
+
+  /// Extra environment variables passed to `cargo build`.
+  final Map<String, String> extraCargoEnvironmentVariables;
+
+  /// How the produced code asset is routed.
+  final List<AssetRouting> assetRouting;
+
+  /// Runs the Native Assets build.
+  @override
+  Future<void> run({
+    required BuildInput input,
+    required BuildOutputBuilder output,
+    Logger? logger,
+  }) async {
+    final effectiveInput = await buildInputForHost(
+      isWindows: Platform.isWindows,
+      input: input,
+    );
+    await withOutputDirectoryBuildLock(
+      effectiveInput.outputDirectory,
+      () async {
+        await native_toolchain_rust_ohos.RustBuilder(
+          assetName: assetName,
+          cratePath: cratePath,
+          buildMode: buildMode,
+          enableDefaultFeatures: enableDefaultFeatures,
+          features: features,
+          extraCargoBuildArgs: extraCargoBuildArgs,
+          extraCargoEnvironmentVariables: extraCargoEnvironmentVariables,
+        ).run(
+          input: effectiveInput,
+          output: output,
+          assetRouting: assetRouting,
+          logger: logger,
+        );
+      },
+    );
+  }
+}
+
+/// Returns a build input adjusted for host-specific Native Assets behavior.
+@visibleForTesting
+Future<BuildInput> buildInputForHost({
+  required bool isWindows,
+  required BuildInput input,
+}) async {
+  if (!isWindows) {
+    return input;
+  }
+
+  final windowsOutputDirectoryShared =
+      await _prepareShortWindowsOutputDirectoryShared(
+        input.outputDirectoryShared,
+      );
+  // Keep Windows Native Assets output paths short. The Rust builder places
+  // Cargo artifacts under input.outputDirectory/target, and Flutter hook output
+  // roots can otherwise make those paths exceed Windows toolchain limits.
+  return BuildInput({
+    ...input.json,
+    'out_dir_shared': Directory.fromUri(windowsOutputDirectoryShared).path,
+  });
+}
+
+Future<Uri> _prepareShortWindowsOutputDirectoryShared(
+  Uri outputDirectoryShared,
+) async {
+  final shortOutputDirectoryShared = Directory(
+    '${Directory.systemTemp.path}${Platform.pathSeparator}'
+    'frb_native_assets_${_stablePathHash(outputDirectoryShared.toString())}',
+  );
+  await shortOutputDirectoryShared.create(recursive: true);
+  return shortOutputDirectoryShared.uri;
+}
+
+String _stablePathHash(String value) {
+  var hash = 0x811c9dc5;
+  for (final codeUnit in value.codeUnits) {
+    hash ^= codeUnit;
+    hash = (hash * 0x01000193) & 0xffffffff;
+  }
+  return hash.toRadixString(16).padLeft(8, '0');
+}
