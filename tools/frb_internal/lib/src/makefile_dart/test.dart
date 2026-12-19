@@ -30,6 +30,10 @@ List<Command<void>> createCommands() {
       _$populateTestMimicQuickstartConfigParser,
       _$parseTestMimicQuickstartConfigResult,
     ),
+    SimpleCommand(
+      'test-build-runner-preservation',
+      testBuildRunnerPreservation,
+    ),
     SimpleCommand('test-upgrade', testUpgrade),
     SimpleConfigCommand(
       'test-rust',
@@ -342,6 +346,14 @@ class MimicQuickstartTester {
   }
 }
 
+Future<void> testBuildRunnerPreservation() async {
+  await runPubGetIfNotRunYet('tools/frb_internal');
+  await exec(
+    'dart test integration_test/build_runner_preservation_test.dart',
+    relativePwd: 'tools/frb_internal',
+  );
+}
+
 Future<void> testUpgrade() async {
   void checkVersion({required String expectVersion}) {
     print('checkVersion expectVersion=$expectVersion');
@@ -475,8 +487,10 @@ Future<void> testDartNative(TestDartNativeConfig config) async {
   }
 }
 
+// Native tests need core VM-service RPCs for coverage and forced GC.
+// Keep their endpoint stable by avoiding asynchronous DDS startup.
 String _testCommand(DartMode mode) => mode == DartMode.dart
-    ? 'dart --enable-vm-service=0 run test'
+    ? 'dart --enable-vm-service=0 --no-dds run test'
     : 'flutter test';
 
 // Follow steps in https://github.com/taiki-e/cargo-llvm-cov#get-coverage-of-external-tests

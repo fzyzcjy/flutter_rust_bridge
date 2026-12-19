@@ -17,6 +17,7 @@ import 'package:flutter_rust_bridge_internal/src/makefile_dart/generate_from_scr
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_apple_scaffold.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_diff_exclusions.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_ohos_scaffold.dart';
+import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_pubspec_locks.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/pubspec_normalizer.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/misc.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/release.dart';
@@ -30,6 +31,13 @@ import 'package:yaml/yaml.dart';
 part 'generate.g.dart';
 
 const _kRefreshCargoLockOrderingEnv = 'FRB_REFRESH_CARGO_LOCK_ORDERING';
+
+// `flutter create` does not include the OHOS platform when no `--platforms`
+// argument is passed, even when the active Flutter fork supports OHOS. Keep
+// the complete application platform set here so the integrate example gets a
+// real OHOS application scaffold while retaining the other checked-in targets.
+const _kFlutterCreatePlatformsWithOhos =
+    'android,ios,linux,macos,ohos,web,windows';
 
 List<Command<void>> createCommands() {
   return [
@@ -514,7 +522,10 @@ Future<void> generateRunFrbCodegenCommandIntegrate(
 
           case IntegrateExampleRecipe.integrateApp:
             await exec(
-              'flutter create $packageName',
+              flutterCreateCommandForIntegrateForTesting(
+                packageName: packageName,
+                includeOhos: config.includeOhos,
+              ),
               relativePwd: 'frb_example',
             );
             await executeFrbCodegen(
@@ -547,8 +558,23 @@ Future<void> generateRunFrbCodegenCommandIntegrate(
             generatedPackageDir: dirPackage,
           );
         }
+        preserveOhosCompatibleDesign(
+          package: config.package,
+          generatedPackageDir: dirPackage,
+        );
+        preserveIntegratePubspecLocks(
+          originalPackageDir: dirTempOriginal,
+          generatedPackageDir: dirPackage,
+        );
         normalizePubspecFiles(packageRoot: dirPackage);
         await runPubGet(config.package, kDartModeOfPackage[config.package]!);
+        if (File(path.join(dirPackage, 'example', 'pubspec.yaml'))
+            .existsSync()) {
+          await runPubGet(
+            path.join(config.package, 'example'),
+            DartMode.flutter,
+          );
+        }
         await executeFrbCodegen(
           'generate',
           relativePwd: config.package,
@@ -583,6 +609,13 @@ Future<void> generateRunFrbCodegenCommandIntegrate(
     },
   );
 }
+
+String flutterCreateCommandForIntegrateForTesting({
+  required String packageName,
+  required bool includeOhos,
+}) =>
+    'flutter create $packageName'
+    '${includeOhos ? ' --platforms $_kFlutterCreatePlatformsWithOhos' : ''}';
 
 IntegrateExamplePackage _integrateRecipeForPackage(String package) {
   for (final config in kDartExampleIntegratePackageConfigs) {
