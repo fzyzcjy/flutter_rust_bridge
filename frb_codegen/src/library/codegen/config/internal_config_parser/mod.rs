@@ -138,6 +138,7 @@ impl InternalConfig {
                 rust_format: config.rust_format.unwrap_or(true),
                 add_mod_to_lib: config.add_mod_to_lib.unwrap_or(true),
                 build_runner: config.build_runner.unwrap_or(true),
+                enable_build_runner_filter: config.enable_build_runner_filter.unwrap_or_default(),
                 web_enabled,
                 dart_output: dart_output_dir,
                 dart_root,
@@ -241,6 +242,30 @@ mod tests {
     /// Parses the wildcard migration fixture into the expected configuration.
     fn test_parse_wildcard_rust_input() -> anyhow::Result<()> {
         body("library/codegen/config/internal_config_parser/wildcard_rust_input")
+    }
+
+    #[test]
+    #[serial]
+    fn native_symbol_prefix_validation_and_propagation() -> anyhow::Result<()> {
+        let fixture =
+            get_test_fixture_dir("library/codegen/config/internal_config_parser/single_rust_input");
+        let _guard = CurrentDirGuard::change_to(&fixture)?;
+        for prefix in ["", "package_a_", "PackageB_2_"] {
+            let mut config = Config::from_files_auto()?;
+            config.native_symbol_prefix = Some(prefix.to_owned());
+            let internal = InternalConfig::parse(&config, &MetaConfig { watch: false })?;
+            assert_eq!(internal.generator.wire.rust.native_symbol_prefix, prefix);
+            assert_eq!(internal.generator.wire.dart.native_symbol_prefix, prefix);
+        }
+        for prefix in ["package-a_", "package'a_", "package\na_", "é_"] {
+            let mut config = Config::from_files_auto()?;
+            config.native_symbol_prefix = Some(prefix.to_owned());
+            let error = InternalConfig::parse(&config, &MetaConfig { watch: false }).unwrap_err();
+            assert!(error.to_string().contains(
+                "native_symbol_prefix must contain only ASCII letters, digits, or underscores"
+            ));
+        }
+        Ok(())
     }
 
     fn body(fixture_name: &str) -> anyhow::Result<()> {

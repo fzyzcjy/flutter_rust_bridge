@@ -326,7 +326,7 @@ tools/vmware_windows/frb_vmware_windows_env.py vagrant-box-add \
 The default box name is `frb/windows11-arm64`. Override with `FRB_WINDOWS_VAGRANT_BOX` only when
 intentionally testing another base.
 
-The base VM installs Flutter 3.44.1, Dart 3.12.1, Rust stable, Git, CMake, Ninja, and Visual Studio
+The base VM installs Flutter 3.50.0, Dart 3.14.0, Rust stable, Git, CMake, Ninja, and Visual Studio
 Build Tools with the C++ workload. Keep this list synchronized with
 `provision/install-frb-toolchain.ps1` when the repository raises its Windows toolchain floor.
 

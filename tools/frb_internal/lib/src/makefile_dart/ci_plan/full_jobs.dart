@@ -125,6 +125,7 @@ final kCiJobs = [
         {'info': info},
     ]),
   ),
+  const CiJob('test_build_runner_preservation'),
   CiJob(
     'test_mimic_quickstart',
     matrix: CiMatrix([
@@ -162,6 +163,23 @@ final kCiJobs = [
         ])
           if (!_isExcludedTestDartNative(image: image, package: package))
             {'image': image, 'package': package},
+    ]),
+  ),
+  const CiJob(
+    'test_dart_minimum',
+    matrix: CiMatrix([
+      {'package': 'frb_dart', 'dart': '3.9.2'},
+      {'package': 'frb_hooks', 'dart': '3.10.0'},
+    ]),
+  ),
+  const CiJob(
+    'test_flutter_minimum',
+    matrix: CiMatrix([
+      {'package': 'frb_example/flutter_via_create', 'flutter': '3.41.0'},
+      {
+        'package': 'frb_example/flutter_via_create_native_assets',
+        'flutter': '3.47.0',
+      },
     ]),
   ),
   CiJob(
@@ -322,7 +340,9 @@ List<Map<String, Object?>> _quickstartSmokeEntries(String package) {
         'package_path': packagePath,
       },
     {
-      'image': 'macos-15-intel',
+      // Homebrew builds no bottles for Intel macOS, and the OCR tools this
+      // target installs through it fail to compile from source there.
+      'image': 'macos-15',
       'platform': 'macos',
       'target': 'desktop',
       'device': 'macos',
