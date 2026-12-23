@@ -44,9 +44,10 @@ fn find_fvmrc_directory(pwd: &Path) -> Option<&Path> {
 /// pinned in `.fvmrc`, in which case `fvm install` has nothing left to do.
 /// Returns false when unsure, so that `fvm install` still runs.
 fn is_pinned_version_installed(pwd: Option<&Path>) -> bool {
-    let Ok(pwd) = pwd.map_or_else(std::env::current_dir, |pwd| Ok(pwd.to_owned())) else {
-        return false;
-    };
+    let pwd = pwd.map_or_else(
+        || std::env::current_dir().unwrap_or_default(),
+        Path::to_owned,
+    );
     let Some(directory) = find_fvmrc_directory(&pwd) else {
         return false;
     };
@@ -173,6 +174,29 @@ mod tests {
         assert!(!is_pinned_version_installed(Some(
             &directory.path().join("project")
         )));
+        Ok(())
+    }
+
+    #[test]
+    /// Still installs when there is no `.fvmrc` to read a pinned version from.
+    fn ignores_a_project_without_an_fvmrc() -> anyhow::Result<()> {
+        let directory = tempdir()?;
+
+        assert!(!is_pinned_version_installed(Some(directory.path())));
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(unix)]
+    /// Still installs when `.fvmrc` does not name a usable version, even with a linked SDK.
+    fn ignores_an_fvmrc_without_a_pinned_version() -> anyhow::Result<()> {
+        for content in ["not json", "{}", r#"{"flutter": 3}"#, r#"{"flutter": ""}"#] {
+            let directory = create_linked_project("3.47.0", "3.47.0")?;
+            let project = directory.path().join("project");
+            fs::write(project.join(".fvmrc"), content)?;
+
+            assert!(!is_pinned_version_installed(Some(&project)), "{content}");
+        }
         Ok(())
     }
 
