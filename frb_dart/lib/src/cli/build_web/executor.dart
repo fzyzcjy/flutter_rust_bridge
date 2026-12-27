@@ -154,7 +154,7 @@ Future<void> _sanityChecks(
   await _ensurePackageInstalled(
     binaryName: 'wasm-pack',
     install: () async =>
-        await runCommandImpl('cargo', ['install', 'wasm-pack']),
+        await runCommandImpl('cargo', ['install', 'wasm-pack', '--locked']),
     hint:
         'wasm-pack is required, but not found in the path.\n'
         'Please install wasm-pack by following the instructions at https://rustwasm.github.io/wasm-pack/\n'
