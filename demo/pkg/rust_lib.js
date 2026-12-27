@@ -246,25 +246,6 @@ let wasm_bindgen;
         wasm.__externref_table_dealloc(idx);
         return value;
     }
-    /**
-     * # Safety
-     *
-     * This should never be called manually.
-     * @param {any} handle
-     * @param {any} dart_handler_port
-     * @returns {number}
-     */
-    __exports.frb_dart_opaque_dart2rust_encode = function(handle, dart_handler_port) {
-        const ret = wasm.frb_dart_opaque_dart2rust_encode(handle, dart_handler_port);
-        return ret >>> 0;
-    };
-
-    /**
-     * @param {number} ptr
-     */
-    __exports.frb_dart_opaque_drop_thread_box_persistent_handle = function(ptr) {
-        wasm.frb_dart_opaque_drop_thread_box_persistent_handle(ptr);
-    };
 
     function passArrayJsValueToWasm0(array, malloc) {
         const ptr = malloc(array.length * 4, 4) >>> 0;
@@ -293,6 +274,10 @@ let wasm_bindgen;
         }
     };
 
+    __exports.wasm_start_callback = function() {
+        wasm.wasm_start_callback();
+    };
+
     /**
      * @param {number} ptr
      * @returns {any}
@@ -302,8 +287,24 @@ let wasm_bindgen;
         return ret;
     };
 
-    __exports.wasm_start_callback = function() {
-        wasm.wasm_start_callback();
+    /**
+     * # Safety
+     *
+     * This should never be called manually.
+     * @param {any} handle
+     * @param {any} dart_handler_port
+     * @returns {number}
+     */
+    __exports.frb_dart_opaque_dart2rust_encode = function(handle, dart_handler_port) {
+        const ret = wasm.frb_dart_opaque_dart2rust_encode(handle, dart_handler_port);
+        return ret >>> 0;
+    };
+
+    /**
+     * @param {number} ptr
+     */
+    __exports.frb_dart_opaque_drop_thread_box_persistent_handle = function(ptr) {
+        wasm.frb_dart_opaque_drop_thread_box_persistent_handle(ptr);
     };
 
     function __wbg_adapter_36(arg0, arg1, arg2) {
@@ -311,15 +312,15 @@ let wasm_bindgen;
     }
 
     function __wbg_adapter_39(arg0, arg1) {
-        wasm._dyn_core_114d7bfa409322b5___ops__function__FnMut_____Output______as_wasm_bindgen_44c2c7b8dad03554___closure__WasmClosure___describe__invoke______(arg0, arg1);
+        wasm._dyn_core_7d4b407ee57cb1f7___ops__function__FnMut_____Output______as_wasm_bindgen_f9ba34b8f02ee263___closure__WasmClosure___describe__invoke______(arg0, arg1);
     }
 
     function __wbg_adapter_42(arg0, arg1, arg2) {
-        wasm.closure177_externref_shim(arg0, arg1, arg2);
+        wasm.closure175_externref_shim(arg0, arg1, arg2);
     }
 
     function __wbg_adapter_120(arg0, arg1, arg2, arg3) {
-        wasm.closure221_externref_shim(arg0, arg1, arg2, arg3);
+        wasm.closure219_externref_shim(arg0, arg1, arg2, arg3);
     }
 
     const WorkerPoolFinalization = (typeof FinalizationRegistry === 'undefined')
@@ -693,20 +694,20 @@ let wasm_bindgen;
             const ret = false;
             return ret;
         };
-        imports.wbg.__wbindgen_closure_wrapper354 = function(arg0, arg1, arg2) {
+        imports.wbg.__wbindgen_closure_wrapper346 = function(arg0, arg1, arg2) {
             const ret = makeMutClosure(arg0, arg1, 143, __wbg_adapter_36);
             return ret;
         };
-        imports.wbg.__wbindgen_closure_wrapper360 = function(arg0, arg1, arg2) {
+        imports.wbg.__wbindgen_closure_wrapper352 = function(arg0, arg1, arg2) {
             const ret = makeMutClosure(arg0, arg1, 143, __wbg_adapter_39);
             return ret;
         };
-        imports.wbg.__wbindgen_closure_wrapper442 = function(arg0, arg1, arg2) {
-            const ret = makeMutClosure(arg0, arg1, 178, __wbg_adapter_42);
+        imports.wbg.__wbindgen_closure_wrapper433 = function(arg0, arg1, arg2) {
+            const ret = makeMutClosure(arg0, arg1, 176, __wbg_adapter_42);
             return ret;
         };
-        imports.wbg.__wbindgen_closure_wrapper452 = function(arg0, arg1, arg2) {
-            const ret = makeMutClosure(arg0, arg1, 178, __wbg_adapter_42);
+        imports.wbg.__wbindgen_closure_wrapper443 = function(arg0, arg1, arg2) {
+            const ret = makeMutClosure(arg0, arg1, 176, __wbg_adapter_42);
             return ret;
         };
         imports.wbg.__wbindgen_debug_string = function(arg0, arg1) {
