@@ -35,6 +35,7 @@ List<Command<void>> createCommands() {
       _$parseLintConfigResult,
     ),
     SimpleCommand('lint-rust-feature-flag', lintRustFeatureFlag),
+    SimpleCommand('lint-rust-web-panic-unwind', lintRustWebPanicUnwind),
     SimpleCommand('lint-dart-ffigen', lintDartFfigen),
   ];
 }
@@ -201,5 +202,38 @@ Future<void> lintRustFeatureFlag() async {
       'cargo hack check --each-feature --no-dev-deps $extra',
       relativePwd: package,
     );
+  }
+}
+
+/// A web build with `-C panic=unwind` must compile. Under it, wasm-bindgen
+/// (0.2.119 and later) requires closures and exported functions' arguments to
+/// be `UnwindSafe`, which the lockfile's older wasm-bindgen does not check, so
+/// this checks against newer releases and restores the lockfile afterwards.
+Future<void> lintRustWebPanicUnwind() async {
+  const package = 'frb_rust';
+  // In this order: each release pins the ones before it exactly
+  const versions = {
+    'wasm-bindgen': '0.2.130',
+    'js-sys': '0.3.107',
+    'web-sys': '0.3.107',
+    'wasm-bindgen-futures': '0.4.80',
+  };
+
+  final lockFile = File('${exec.pwd}Cargo.lock');
+  final lockContents = lockFile.readAsStringSync();
+  try {
+    for (final MapEntry(key: name, value: version) in versions.entries) {
+      await exec(
+        'cargo update -p $name --precise $version',
+        relativePwd: package,
+      );
+    }
+    await exec(
+      'cargo check --target wasm32-unknown-unknown',
+      relativePwd: package,
+      extraEnv: {'RUSTFLAGS': '-C panic=unwind'},
+    );
+  } finally {
+    lockFile.writeAsStringSync(lockContents);
   }
 }
