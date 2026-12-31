@@ -47,6 +47,16 @@ class ExternalLibrary extends BaseExternalLibrary {
         debugInfo: 'by open($path)$debugInfo',
       );
 
+  /// Wrap an already-opened [ffi.DynamicLibrary],
+  /// e.g. `DynamicLibrary.codeAsset('package:my_package/src/rust/frb_generated.io.dart')`.
+  factory ExternalLibrary.fromDynamicLibrary(
+    ffi.DynamicLibrary dynamicLibrary, {
+    String debugInfo = '',
+  }) => ExternalLibrary._(
+    ffiDynamicLibrary: dynamicLibrary,
+    debugInfo: 'by fromDynamicLibrary()$debugInfo',
+  );
+
   /// Firstly, usually you do NOT need to use this function at all.
   /// Under all platforms, Flutter officially suggests `open()`
   /// (see https://github.com/flutter/flutter/blob/8b6277e63868c2029f1e2327879b7899be44fbe2/packages/flutter_tools/templates/plugin_ffi/lib/projectName.dart.tmpl#L47-L58),
