@@ -40,9 +40,9 @@ their test matrix is added. A dedicated test entrypoint provides a deterministic
 synchronous Dart-to-Rust device smoke marker; broader FRB API coverage is not
 yet a release gate.
 
-Use the CargoKit backend for OHOS builds. The Native Assets path still depends
-on `native_toolchain_rust` target mappings that do not cover OHOS, so selecting
-that backend does not provide a supported OHOS build today.
+CargoKit is the backend covered by the repository's OHOS CI baseline. With an
+OHOS-enabled Flutter SDK, you can also try the community-maintained
+[Native Assets setup](#native-assets-community-maintained) below.
 
 ## `OHOS_SDK_HOME`
 
@@ -196,6 +196,189 @@ Flutter or system libraries cannot call the generated Rust bridge.
 If the Rust build fails with an OHOS SDK error, check `OHOS_SDK_HOME` first. It
 must point to the `native` SDK directory and the full path must not contain
 Chinese characters or whitespace.
+
+## Native Assets {#native-assets-community-maintained}
+
+For OHOS Native Assets builds, use the OHOS-enabled Flutter SDK and
+[`flutter_rust_bridge_hooks_ohos`](https://pub.dev/packages/flutter_rust_bridge_hooks_ohos).
+The hook compiles the Rust library with
+[`native_toolchain_rust_ohos`](https://pub.dev/packages/native_toolchain_rust_ohos)
+and bundles it in the HAP. Standard Flutter projects continue to use
+`flutter_rust_bridge_hooks`.
+
+:::caution Community-maintained, not yet merged
+The OHOS Native Assets implementation is proposed in
+[PR #3553](https://github.com/fzyzcjy/flutter_rust_bridge/pull/3553) and is not
+included in the upstream code generator or hooks package. This guide documents
+that implementation; it does not add OHOS dependencies to standard FRB projects.
+Until the implementation is merged and the maintainer publishes
+`flutter_rust_bridge_hooks_ohos` to pub.dev, use the contributor's
+[`feat/ohos-native-assets-hooks` branch](https://github.com/star4277/flutter_rust_bridge/tree/feat/ohos-native-assets-hooks)
+as described below. The hosted installation instructions are for after that
+release, not a prerequisite that is available today.
+:::
+
+### Tested toolchain
+
+| Component | Tested version |
+| --- | --- |
+| flutter_rust_bridge and code generator | `2.14.0-beta.2` |
+| OHOS hooks | `flutter_rust_bridge_hooks_ohos 2.14.0-beta.2` |
+| OHOS Rust builder | `native_toolchain_rust_ohos 1.1.1` |
+| OHOS Flutter | `3.47.7+ohos-0.0.1-canary`, revision `82656ab4d0`, Dart `3.13.5` |
+| Rust | `1.93.1` |
+
+The contributor verified this configuration with an x64 OHOS emulator on the
+implementation branch. These versions describe that test, not an upstream
+release guarantee. The repository's OHOS CI baseline uses CargoKit; it does not
+gate Native Assets builds.
+
+### 1. Create or integrate a project
+
+Use an OHOS Flutter SDK and an FRB code generator with OHOS Native Assets
+support. Until PR #3553 is merged and released, install the code generator from
+the same contributor branch if you want automatic OHOS hook configuration:
+
+```shell
+cargo install flutter_rust_bridge_codegen \
+  --git https://github.com/star4277/flutter_rust_bridge.git \
+  --branch feat/ohos-native-assets-hooks \
+  --locked
+```
+
+Installing only the hook package does not add automatic OHOS integration to an
+upstream code generator. You can instead configure an existing Native Assets
+project manually using steps 2 and 3 below.
+
+With the branch's code generator, create an OHOS application:
+
+```shell
+flutter_rust_bridge_codegen create my_app \
+  --integration-backend native-assets \
+  --platforms ohos \
+  --skip-fvm-install
+```
+
+To integrate FRB into an existing OHOS application, run this from the app root:
+
+```shell
+flutter_rust_bridge_codegen integrate \
+  --integration-backend native-assets \
+  --platforms ohos \
+  --skip-fvm-install
+```
+
+For a Native Assets plugin, add `--template plugin` and omit `--platforms`:
+Flutter's `package_ffi` template does not accept platform filtering.
+
+### 2. Configure the build hook
+
+The implementation branch generates an OHOS Native Assets hook that imports
+`flutter_rust_bridge_hooks_ohos`. In the package that contains
+`hook/build.dart`, use the following Git dependency in `pubspec.yaml` until
+the implementation is merged and the maintainer publishes the package. This
+entry is already added by `create` or `integrate` on the contributor branch.
+For manual setup or migration from another generator, add or replace the OHOS
+hooks dependency with this entry.
+
+```yaml
+dependencies:
+  flutter_rust_bridge_hooks_ohos:
+    git:
+      url: https://github.com/star4277/flutter_rust_bridge.git
+      ref: feat/ohos-native-assets-hooks
+      path: frb_hooks_ohos
+```
+
+Keep the package's other dependencies, then run `flutter pub get`. The `path`
+selects the hooks package inside the repository; the repository root is not a
+Dart package. In a Pub workspace, keep the dependency source consistent across
+all members that use this package.
+
+After the implementation is merged and the maintainer publishes
+`flutter_rust_bridge_hooks_ohos` to pub.dev, replace the Git dependency with
+the hosted package by removing that Git entry and running:
+
+```shell
+flutter pub add flutter_rust_bridge_hooks_ohos
+```
+
+If the package no longer uses `flutter_rust_bridge_hooks`, remove that
+standard dependency. An existing customized hook is preserved by `integrate`;
+update its import and include the builder call without discarding its other
+build steps:
+
+```dart
+import 'package:flutter_rust_bridge_hooks_ohos/flutter_rust_bridge_hooks_ohos.dart';
+
+Future<void> main(List<String> args) async {
+  await build(args, (input, output) async {
+    await const FlutterRustBridgeNativeAssetsBuilder(
+      cratePath: 'rust',
+      assetName: 'src/rust/frb_generated.io.dart',
+    ).run(input: input, output: output);
+  });
+}
+```
+
+`cratePath` is relative to the package root. `assetName` must match the path of
+the generated IO binding relative to `lib/`. The hook package re-exports the
+official `hooks` API and pulls in `native_toolchain_rust_ohos` and
+`code_assets_ohos`; you do not need to add them separately. With
+`code_assets_ohos 1.2.1`, the remaining dependencies must allow `hooks 2.0.2`.
+
+### 3. Configure the Rust crate
+
+The build hook does not add a Cargo dependency. Keep the Dart runtime, Rust
+runtime, and code generator on matching FRB versions. For example, an existing
+crate using FRB `2.14.0-beta.2` needs the following entries in `rust/Cargo.toml`:
+
+```toml
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.14.0-beta.2"
+```
+
+OHOS HAP packaging needs `cdylib`. Keep `staticlib` if the crate also builds
+for targets that use static linking. In `rust-toolchain.toml`, pin a concrete
+Rust version and include the targets you package, for example:
+
+```toml
+[toolchain]
+channel = "1.93.1"
+targets = ["aarch64-unknown-linux-ohos", "x86_64-unknown-linux-ohos"]
+```
+
+Keep any existing targets needed for other platforms. Choose
+`aarch64-unknown-linux-ohos` for arm64 devices and `x86_64-unknown-linux-ohos`
+for x64 emulators.
+
+### 4. Build and run
+
+```shell
+flutter build hap --debug
+flutter devices
+flutter run -d DEVICE_ID
+```
+
+If you manage Flutter with FVM, use `fvm flutter` in the commands above and
+when adding dependencies. The generated quickstart should display
+`Hello, Tom!` after calling Rust. You can also inspect the HAP to check that it
+contains the Rust `.so` under `libs/arm64-v8a/` or `libs/x86_64/`, depending on
+the build target.
+
+If the hook cannot see `OHOS_SDK_HOME`, the builder uses Flutter's C compiler
+configuration to locate the native SDK. If you set `OHOS_SDK_HOME`, point it
+to the native SDK directory as described [above](#ohos_sdk_home).
+
+### Switching back to standard Flutter
+
+Replace the OHOS hook dependency with `flutter_rust_bridge_hooks`, restore the
+standard import in `hook/build.dart`, and run `flutter pub get`. Remove OHOS
+Rust targets from `rust-toolchain.toml` if the project no longer builds for
+them. No FRB runtime change is required just to switch hooks.
 
 ## Running the signed HAP smoke test on a device
 
