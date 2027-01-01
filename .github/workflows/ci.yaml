@@ -885,7 +885,11 @@ jobs:
           wasm-bindgen --version | grep '0.2.100' || cargo +nightly-2025-02-01 install wasm-bindgen-cli --version 0.2.100 --locked --force
 
       # execute
-      - run: ./frb_internal test-dart-web --package ${{ matrix.package }} ${{ matrix.wasm && '--wasm' || '' }}
+      - name: Test Web stream retry classification
+        run: python3 -m unittest discover -s .github/scripts -p 'test_retry_known_web_stream_flakes.py'
+      - run: >-
+          python3 .github/scripts/retry_known_web_stream_flakes.py --
+          ./frb_internal test-dart-web --package ${{ matrix.package }} ${{ matrix.wasm && '--wasm' || '' }}
 
   test_dart_valgrind:
     needs: plan_ci
