@@ -18,6 +18,7 @@ import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_apple_s
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_diff_exclusions.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_ohos_scaffold.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_pubspec_locks.dart';
+import 'package:flutter_rust_bridge_internal/src/makefile_dart/integrate_scaffold_copyright.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/pubspec_normalizer.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/misc.dart';
 import 'package:flutter_rust_bridge_internal/src/makefile_dart/release.dart';
@@ -563,6 +564,10 @@ Future<void> generateRunFrbCodegenCommandIntegrate(
           generatedPackageDir: dirPackage,
         );
         preserveIntegratePubspecLocks(
+          originalPackageDir: dirTempOriginal,
+          generatedPackageDir: dirPackage,
+        );
+        preserveIntegrateScaffoldCopyrightYears(
           originalPackageDir: dirTempOriginal,
           generatedPackageDir: dirPackage,
         );
