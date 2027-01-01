@@ -1,4 +1,4 @@
-import 'package:flutter_rust_bridge_hooks/flutter_rust_bridge_hooks.dart';
+import 'package:REPLACE_ME_FRB_HOOKS_PACKAGE/REPLACE_ME_FRB_HOOKS_PACKAGE.dart';
 
 void main(List<String> args) async {
   await build(args, (input, output) async {

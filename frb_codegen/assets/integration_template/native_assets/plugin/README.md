@@ -11,7 +11,7 @@ A Flutter package using `flutter_rust_bridge` with native assets.
 
 ## Building Native Code
 
-Flutter invokes `hook/build.dart` during builds. The hook uses `flutter_rust_bridge_hooks` to build and bundle the Rust crate as native assets.
+Flutter invokes `hook/build.dart` during builds. The hook uses `REPLACE_ME_FRB_HOOKS_PACKAGE` to build and bundle the Rust crate as native assets.
 
 ## Regenerating Bridge Code
 

@@ -71,7 +71,7 @@ impl Upgrader for DartUpgrader<'_> {
         // This shell-command forwarding path is exercised by integration workflows; llvm-cov
         // does not see the external Dart command behavior as meaningful Rust coverage.
         // frb-coverage:ignore-start
-        pub_add_dependency_frb(false, Some(self.base_dir), fvm_install_mode)
+        pub_add_dependency_frb(None, Some(self.base_dir), fvm_install_mode)
         // frb-coverage:ignore-end
     }
 }
